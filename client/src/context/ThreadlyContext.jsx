@@ -1,525 +1,202 @@
-import { createContext, useContext, useEffect, useMemo, useState } from 'react'
-import { currentUser as demoUser, sampleMessages } from '../utils/sampleData.js'
-import { readDemoState, writeDemoState } from '../services/demoModeService.js'
-import { useAuth } from './AuthContext.jsx'
-import {
-  createPost as createPostRequest,
-  deletePost as deletePostRequest,
-  getPosts,
-  getSavedPosts,
-  toggleBookmark as toggleBookmarkRequest,
-  updatePost as updatePostRequest,
-  voteComment as voteCommentRequest,
-  votePost as votePostRequest,
-} from '../services/postService.js'
-import {
-  createCommunity as createCommunityRequest,
-  getCommunities,
-  joinCommunity,
-  leaveCommunity,
-} from '../services/communityService.js'
-import { getUsers, updateProfile as updateProfileRequest } from '../services/userService.js'
-import { createComment as createCommentRequest } from '../services/postService.js'
-
-const ThreadlyContext = createContext(null)
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { io } from 'socket.io-client'
+import api, { API_ORIGIN, unwrapResponse } from '../services/api.js'
+import * as spaces from '../services/communityService.js'
+import * as posts from '../services/postService.js'
+import { useApiResource } from '../hooks/useApiResource.js'
+import { ThreadlyContext } from './threadly.js'
 
 export function ThreadlyProvider({ children }) {
-  const { user: accountUser, isAuthenticated, updateUser } = useAuth()
-  const [demoState, setDemoState] = useState(readDemoState)
-  const [remoteState, setRemoteState] = useState(null)
-  const [remoteRetryKey, setRemoteRetryKey] = useState(0)
+  const [currentUser, setCurrentUser] = useState(null)
+  const [sessionLoading, setSessionLoading] = useState(true)
+  const [authOpen, setAuthOpen] = useState(false)
   const [notice, setNotice] = useState(null)
   const [createPostOpen, setCreatePostOpen] = useState(false)
   const [createCommunityOpen, setCreateCommunityOpen] = useState(false)
-  const [editingPostId, setEditingPostId] = useState(null)
-  const [storageError, setStorageError] = useState('')
+  const [editingPost, setEditingPost] = useState(null)
+  const [postChanges, setPostChanges] = useState({})
+  const [communityChanges, setCommunityChanges] = useState({})
+  const [postVersion, setPostVersion] = useState(0)
+  const [live, setLive] = useState(null)
+  const [unread, setUnread] = useState({ messages: 0, notifications: 0 })
+  const [noticeVersion, setNoticeVersion] = useState(0)
+  const channel = useRef(null)
+  const viewer = currentUser?.id
+  const directoryLoader = useCallback(async () => {
+    const [directory, joined] = await Promise.all([spaces.getCommunities(), viewer ? spaces.getCommunities({ joined: true, limit: 100 }) : []])
+    return [...new Map([...directory, ...joined].map((space) => [space.id, space])).values()]
+  }, [viewer])
+  const directory = useApiResource(directoryLoader)
+  const communities = (directory.data || []).map((space) => communityChanges[space.id] ?? space)
+
+  const reportError = useCallback((error) => setNotice({ type: 'error', message: error.message }), [])
+  const session = useCallback((user) => {
+    setCurrentUser(user)
+    setSessionLoading(false)
+    setPostChanges({})
+    setCommunityChanges({})
+    setUnread({ messages: 0, notifications: 0 })
+    if (!user) {
+      setCreatePostOpen(false)
+      setCreateCommunityOpen(false)
+      setEditingPost(null)
+    }
+  }, [])
 
   useEffect(() => {
     let active = true
-    if (!isAuthenticated) return () => { active = false }
-    Promise.all([
-      getPosts({ page: 1, limit: 100, sort: 'latest' }),
-      getCommunities(),
-      getUsers(),
-      getSavedPosts(),
-    ])
-      .then(([postResult, communities, users, savedPosts]) => {
-        if (!active) return
-        setRemoteState({
-          userId: accountUser.id,
-          status: 'success',
-          posts: postResult.posts,
-          communities,
-          users,
-          comments: [],
-          bookmarks: savedPosts.map((post) => post.id),
-        })
-      })
-      .catch((error) => {
-        if (!active) return
-        setRemoteState({
-          userId: accountUser.id,
-          status: 'error',
-          posts: [],
-          communities: [],
-          users: [],
-          comments: [],
-          bookmarks: [],
-        })
-        setNotice({ message: error.message || 'Could not load your account data.', type: 'error', id: Date.now() })
-      })
-
-    return () => { active = false }
-  }, [accountUser?.id, isAuthenticated, remoteRetryKey])
-
-  const activeRemoteState = isAuthenticated && remoteState?.userId === accountUser?.id
-    ? remoteState
-    : null
-  const remoteStatus = activeRemoteState?.status || (isAuthenticated ? 'loading' : 'idle')
-
-  const value = useMemo(() => {
-    function notify(message, type = 'success') {
-      setNotice({ message, type, id: Date.now() })
-    }
-
-    function notifyLocalChange(message, saved) {
-      notify(
-        saved
-          ? `${message} Saved in this browser.`
-          : `${message} Browser storage is unavailable, so this change will not persist after refresh.`,
-        saved ? 'success' : 'error',
-      )
-    }
-
-    function persistState(nextState) {
+    const load = async () => {
       try {
-        writeDemoState(nextState)
-        setStorageError('')
-        return true
+        const user = unwrapResponse(await api.get('/auth/me'))
+        if (active) session(user)
+      } catch (error) {
+        if (!active) return
+        if (error.status !== 401) reportError(error)
+        session(null)
+      }
+    }
+    const expire = () => session(null)
+    const updates = typeof BroadcastChannel === 'function' ? new BroadcastChannel('socialecho-session') : null
+    channel.current = updates
+    if (updates) updates.onmessage = load
+    void load()
+    window.addEventListener('socialecho:auth-required', expire)
+    return () => {
+      active = false
+      updates?.close()
+      channel.current = null
+      window.removeEventListener('socialecho:auth-required', expire)
+    }
+  }, [reportError, session])
+
+  useEffect(() => {
+    if (!viewer) return
+    const connection = io(API_ORIGIN, { withCredentials: true, autoConnect: false })
+    let active = true
+    let notificationsRequest = 0
+    let messageRequest = 0
+    async function refreshNotifications() {
+      const request = ++notificationsRequest
+      try {
+        const { unread } = unwrapResponse(await api.get('/notifications/unread'))
+        if (active && request === notificationsRequest) setUnread((current) => ({ ...current, notifications: unread }))
       } catch {
-        setStorageError('Browser storage is unavailable. Changes will not persist after refresh.')
-        return false
+        // The Notifications screen handles its own request errors.
       }
     }
-
-    function retryStorage() {
-      if (isAuthenticated) {
-        setRemoteRetryKey((key) => key + 1)
-        return
-      }
-      const saved = persistState(demoState)
-      notify(
-        saved ? 'Your changes are saved in this browser.' : 'Your changes could not be saved in this browser.',
-        saved ? 'success' : 'error',
-      )
-    }
-
-    function updateDemoState(updater) {
-      const nextState = updater(demoState)
-      setDemoState(nextState)
-      return persistState(nextState)
-    }
-
-    function updateRemote(updater) {
-      setRemoteState((current) => current?.userId === accountUser?.id
-        ? { ...updater(current), userId: current.userId, status: 'success' }
-        : current)
-    }
-
-    async function createPost({ community, communityId, title, body, image }) {
-      const selectedCommunity = communityId || community
-      const activeCommunities = activeRemoteState?.communities || demoState.communities
-      const targetCommunity = activeCommunities.find(
-        (item) => item.id === selectedCommunity || item.name === selectedCommunity,
-      )
-      if (!targetCommunity) {
-        notify('Choose an available community before creating a post.', 'error')
-        return null
-      }
-      if (isAuthenticated) {
-        try {
-          const post = await createPostRequest({
-            communityId: targetCommunity.id || targetCommunity.name,
-            title,
-            body,
-            image: image?.trim() || null,
-          })
-          updateRemote((state) => ({ ...state, posts: [post, ...state.posts] }))
-          notify('Your post was published.')
-          return post
-        } catch (error) {
-          notify(error.message || 'Your post could not be published.', 'error')
-          return null
-        }
-      }
-
-      const post = {
-        id: `demo-${crypto.randomUUID()}`,
-        community: targetCommunity.name,
-        communityId: targetCommunity.id,
-        title: title.trim(),
-        body: body.trim(),
-        image: image?.trim() || null,
-        author: demoUser.username,
-        authorId: demoUser.username,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-        score: 0,
-        commentCount: 0,
-        featured: true,
-        userVote: 0,
-        demoOwned: true,
-      }
-      const saved = updateDemoState((state) => ({ ...state, posts: [post, ...state.posts] }))
-      notifyLocalChange('Post created.', saved)
-      return post
-    }
-
-    async function editPost(postId, updates) {
-      if (isAuthenticated) {
-        try {
-          const updated = await updatePostRequest(postId, {
-            communityId: updates.community,
-            title: updates.title,
-            body: updates.body,
-            image: updates.image?.trim() || null,
-          })
-          updateRemote((state) => ({
-            ...state,
-            posts: state.posts.map((post) => post.id === postId ? updated : post),
-          }))
-          notify('Your post was updated.')
-          setEditingPostId(null)
-          return updated
-        } catch (error) {
-          notify(error.message || 'Your post could not be updated.', 'error')
-          return null
-        }
-      }
-
-      const post = demoState.posts.find((item) => item.id === postId)
-      if (!post || post.author !== demoUser.username || !post.demoOwned) {
-        notify('Only posts you created can be edited.', 'error')
-        return null
-      }
-      const updated = {
-        ...post,
-        title: updates.title.trim(),
-        body: updates.body.trim(),
-        community: updates.community,
-        communityId: updates.community,
-        image: updates.image?.trim() || null,
-        updatedAt: new Date().toISOString(),
-      }
-      const saved = updateDemoState((state) => ({
-        ...state,
-        posts: state.posts.map((item) => item.id === postId ? updated : item),
-      }))
-      notifyLocalChange('Your post was updated.', saved)
-      setEditingPostId(null)
-      return updated
-    }
-
-    async function deletePost(postId) {
-      if (isAuthenticated) {
-        try {
-          await deletePostRequest(postId)
-          updateRemote((state) => ({
-            ...state,
-            posts: state.posts.filter((post) => post.id !== postId),
-            bookmarks: state.bookmarks.filter((id) => id !== postId),
-          }))
-          notify('Your post was deleted.')
-          return true
-        } catch (error) {
-          notify(error.message || 'Your post could not be deleted.', 'error')
-          return false
-        }
-      }
-      const post = demoState.posts.find((item) => item.id === postId)
-      if (!post || post.author !== demoUser.username || !post.demoOwned) {
-        notify('Only posts you created can be deleted.', 'error')
-        return false
-      }
-      const saved = updateDemoState((state) => ({
-        ...state,
-        posts: state.posts.filter((item) => item.id !== postId),
-        comments: state.comments.filter((comment) => comment.postId !== postId),
-        bookmarks: state.bookmarks.filter((id) => id !== postId),
-      }))
-      notifyLocalChange('Your post was deleted.', saved)
-      return true
-    }
-
-    async function votePost(postId, direction) {
-      if (isAuthenticated) {
-        try {
-          const post = activeRemoteState?.posts.find((item) => item.id === postId)
-          const value = post?.userVote === direction ? 0 : direction
-          const updated = await votePostRequest(postId, value)
-          updateRemote((state) => ({
-            ...state,
-            posts: state.posts.map((item) => item.id === postId ? updated : item),
-          }))
-          return true
-        } catch (error) {
-          notify(error.message || 'Your appreciation could not be saved.', 'error')
-          return false
-        }
-      }
-      const post = demoState.posts.find((item) => item.id === postId)
-      if (!post) {
-        notify('This post is no longer available.', 'error')
-        return false
-      }
-      const previous = post.userVote || 0
-      const next = previous === direction ? 0 : direction
-      const saved = updateDemoState((state) => ({
-        ...state,
-        posts: state.posts.map((item) => item.id === postId
-          ? { ...item, userVote: next, score: item.score - previous + next }
-          : item),
-      }))
-      notifyLocalChange(next === 0 ? 'Your vote was removed.' : 'Your vote was updated.', saved)
-      return true
-    }
-
-    async function toggleBookmark(postId) {
-      if (isAuthenticated) {
-        try {
-          const post = await toggleBookmarkRequest(postId)
-          updateRemote((state) => ({
-            ...state,
-            posts: state.posts.map((item) => item.id === postId ? post : item),
-            bookmarks: post.bookmarked
-              ? [...new Set([...state.bookmarks, postId])]
-              : state.bookmarks.filter((id) => id !== postId),
-          }))
-          notify(post.bookmarked ? 'Post added to your reading list.' : 'Post removed from your reading list.')
-          return post.bookmarked
-        } catch (error) {
-          notify(error.message || 'The post could not be saved.', 'error')
-          return false
-        }
-      }
-      if (!demoState.posts.some((post) => post.id === postId)) {
-        notify('This post is no longer available.', 'error')
-        return false
-      }
-      const saved = demoState.bookmarks.includes(postId)
-      const savedToBrowser = updateDemoState((state) => ({
-        ...state,
-        bookmarks: saved
-          ? state.bookmarks.filter((id) => id !== postId)
-          : [...state.bookmarks, postId],
-      }))
-      notifyLocalChange(saved ? 'Post removed from Saved Posts.' : 'Post saved.', savedToBrowser)
-      return !saved
-    }
-
-    async function toggleJoin(community) {
-      const communityId = typeof community === 'string' ? community : community.id || community.name
-      const activeCommunities = activeRemoteState?.communities || demoState.communities
-      const target = activeCommunities.find((item) => item.id === communityId || item.name === communityId)
-      if (!target) {
-        notify('This community is no longer available.', 'error')
-        return false
-      }
-      if (isAuthenticated) {
-        try {
-          const updated = target.joined
-            ? await leaveCommunity(target.id || target.name)
-            : await joinCommunity(target.id || target.name)
-          updateRemote((state) => ({
-            ...state,
-            communities: state.communities.map((item) => item.id === updated.id ? updated : item),
-          }))
-          notify(updated.joined ? `Joined ${updated.title}.` : `Left ${updated.title}.`)
-          return updated.joined
-        } catch (error) {
-          notify(error.message || 'Your space membership could not be updated.', 'error')
-          return false
-        }
-      }
-      const joined = !target.joined
-      const saved = updateDemoState((state) => ({
-        ...state,
-        communities: state.communities.map((item) => item.id === target.id
-          ? { ...item, joined, members: Math.max(0, item.members + (joined ? 1 : -1)) }
-          : item),
-      }))
-      notifyLocalChange(joined ? `Joined ${target.title || target.name}.` : `Left ${target.title || target.name}.`, saved)
-      return joined
-    }
-
-    async function createCommunity(payload) {
+    async function refreshMessages() {
+      const request = ++messageRequest
       try {
-        const community = await createCommunityRequest(payload)
-        updateRemote((state) => ({ ...state, communities: [community, ...state.communities] }))
-        notify(`${community.title} space created.`)
-        return community
-      } catch (error) {
-        notify(error.message || 'The space could not be created.', 'error')
-        return null
+        const { unread } = unwrapResponse(await api.get('/conversations/unread'))
+        if (active && request === messageRequest) setUnread((current) => ({ ...current, messages: unread }))
+      } catch {
+        // The Messages screen handles its own request errors.
       }
     }
-
-    async function updateCurrentProfile(payload) {
-      try {
-        const updated = await updateProfileRequest(payload)
-        updateUser(updated)
-        updateRemote((state) => ({
-          ...state,
-          users: state.users.map((user) => user.id === updated.id
-            ? { ...user, ...updated, isFollowing: user.isFollowing }
-            : user),
-        }))
-        notify('Your profile was updated.')
-        return updated
-      } catch (error) {
-        notify(error.message || 'Your profile could not be updated.', 'error')
-        return null
-      }
+    function notificationsChanged() {
+      void refreshNotifications()
+      setNoticeVersion((value) => value + 1)
     }
-
-    async function addComment(postId, body, parentCommentId = null) {
-      if (isAuthenticated) {
-        try {
-          const comment = await createCommentRequest(postId, body, parentCommentId)
-          updateRemote((state) => ({
-            ...state,
-            comments: [...state.comments, comment],
-            posts: state.posts.map((post) => post.id === postId
-              ? { ...post, commentCount: post.commentCount + 1 }
-              : post),
-          }))
-          notify(parentCommentId ? 'Reply added.' : 'Comment added.')
-          return comment
-        } catch (error) {
-          notify(error.message || 'Your reply could not be added.', 'error')
-          return null
-        }
-      }
-      if (!demoState.posts.some((post) => post.id === postId)) {
-        notify('This post is no longer available.', 'error')
-        return null
-      }
-      if (parentCommentId && !demoState.comments.some((comment) => comment.id === parentCommentId && comment.postId === postId)) {
-        notify('The comment you are replying to could not be found.', 'error')
-        return null
-      }
-      const comment = {
-        id: `demo-comment-${crypto.randomUUID()}`,
-        postId,
-        parentCommentId,
-        author: demoUser.username,
-        body: body.trim(),
-        createdAt: new Date().toISOString(),
-        score: 0,
-      }
-      const saved = updateDemoState((state) => ({
-        ...state,
-        comments: [...state.comments, comment],
-        posts: state.posts.map((post) => post.id === postId
-          ? { ...post, commentCount: post.commentCount + 1 }
-          : post),
-      }))
-      notifyLocalChange(parentCommentId ? 'Reply added.' : 'Comment added.', saved)
-      return comment
+    function refresh() {
+      setLive({ viewer, connection })
+      void refreshMessages()
+      notificationsChanged()
     }
-
-    async function voteComment(commentId, direction, currentVote) {
-      if (isAuthenticated) {
-        try {
-          const comment = activeRemoteState?.comments.find((item) => item.id === commentId)
-          const value = (currentVote ?? comment?.userVote ?? 0) === direction ? 0 : direction
-          const updated = await voteCommentRequest(commentId, value)
-          notify('Your appreciation was recorded.')
-          return updated
-        } catch (error) {
-          notify(error.message || 'Your appreciation could not be saved.', 'error')
-          return null
-        }
-      }
-      const comment = demoState.comments.find((item) => item.id === commentId)
-      if (!comment) return null
-      const previous = currentVote ?? comment.userVote ?? 0
-      const next = previous === direction ? 0 : direction
-      const saved = updateDemoState((state) => ({
-        ...state,
-        comments: state.comments.map((item) => item.id === commentId
-          ? { ...item, userVote: next, score: (item.score || 0) - previous + next }
-          : item),
-      }))
-      notifyLocalChange('Your appreciation was updated.', saved)
-      return { ...comment, userVote: next, score: (comment.score || 0) - previous + next }
+    function disconnected(reason) {
+      if (reason === 'io server disconnect') api.get('/auth/me').catch((error) => {
+        if (active && error.status === 401) session(null)
+      })
     }
-
-    const activeState = activeRemoteState || (isAuthenticated
-      ? { posts: [], communities: [], users: [], comments: [], bookmarks: [] }
-      : demoState)
-    const activeUser = accountUser || demoUser
-    const users = activeRemoteState?.users || (isAuthenticated ? [] : demoState.users)
-    return {
-      demoMode: !isAuthenticated,
-      currentUser: activeUser,
-      communities: activeState.communities,
-      posts: activeState.posts,
-      comments: activeState.comments,
-      users,
-      bookmarks: activeRemoteState?.bookmarks || (isAuthenticated ? [] : demoState.bookmarks),
-      directoryStatus: storageError ? 'error' : remoteStatus === 'error' ? 'error' : 'success',
-      directoryError: storageError || remoteStatus === 'error'
-        ? new Error(storageError || 'Your account data could not be loaded.')
-        : null,
-      reloadDirectory: retryStorage,
-      notice,
-      setNotice: (message, type = 'success') => typeof message === 'object'
-        ? setNotice({ ...message, id: Date.now() })
-        : notify(message, type),
-      dismissNotice: () => setNotice(null),
-      messages: sampleMessages,
-      createPostOpen,
-      createCommunityOpen,
-      editingPostId,
-      setCreatePostOpen,
-      setCreateCommunityOpen,
-      setEditingPostId,
-      createPost,
-      editPost,
-      deletePost,
-      votePost,
-      toggleBookmark,
-      toggleJoin,
-      createCommunity,
-      updateCurrentProfile,
-      addComment,
-      voteComment,
-      isBookmarked: (postId) => activeRemoteState
-        ? activeRemoteState.bookmarks.includes(postId)
-        : demoState.bookmarks.includes(postId),
+    connection.on('connect', refresh)
+    connection.on('disconnect', disconnected)
+    connection.on('notifications:changed', notificationsChanged)
+    connection.on('message:new', refreshMessages)
+    connection.on('message:read', refreshMessages)
+    connection.connect()
+    return () => {
+      active = false
+      connection.removeAllListeners()
+      connection.disconnect()
     }
-  }, [
-    accountUser,
-    createCommunityOpen,
-    createPostOpen,
-    demoState,
-    editingPostId,
-    isAuthenticated,
-    notice,
-    activeRemoteState,
-    remoteStatus,
-    storageError,
-    updateUser,
-  ])
+  }, [session, viewer])
 
-  return <ThreadlyContext.Provider value={value}>{children}</ThreadlyContext.Provider>
-}
-
-export function useThreadly() {
-  const context = useContext(ThreadlyContext)
-  if (!context) {
-    throw new Error('useThreadly must be used within ThreadlyProvider')
+  async function authenticate(mode, fields) {
+    const user = unwrapResponse(await api.post('/auth/' + mode, fields))
+    session(user)
+    setNotice(null)
+    setAuthOpen(false)
+    channel.current?.postMessage('changed')
   }
-  return context
+
+  async function signOut() {
+    try {
+      await api.post('/auth/logout')
+      session(null)
+      channel.current?.postMessage('changed')
+    } catch (error) {
+      reportError(error)
+    }
+  }
+
+  function requireSignIn() {
+    if (currentUser) return true
+    if (!sessionLoading) setAuthOpen(true)
+    return false
+  }
+
+  function showComposer(space) {
+    if (requireSignIn()) setCreatePostOpen(space || true)
+  }
+
+  function showCommunityForm() {
+    if (requireSignIn()) setCreateCommunityOpen(true)
+  }
+
+  function rememberPost(post) {
+    setPostChanges((current) => ({ ...current, [post.id]: post }))
+  }
+
+  const changeCommunity = useCallback((community) => {
+    setCommunityChanges((current) => ({ ...current, [community.id]: community }))
+  }, [])
+
+  async function toggleJoin(community) {
+    if (!requireSignIn()) return
+    try {
+      const updated = await spaces.setMembership(community.id, !community.joined)
+      changeCommunity(updated)
+      directory.retry()
+      return updated
+    } catch (error) {
+      reportError(error)
+    }
+  }
+
+  async function deletePost(id) {
+    try {
+      await posts.deletePost(id)
+      setPostChanges((current) => ({ ...current, [id]: null }))
+      setPostVersion((version) => version + 1)
+      setNotice({ type: 'success', message: 'Post deleted.' })
+      return true
+    } catch (error) {
+      reportError(error)
+      return false
+    }
+  }
+
+  return (
+    <ThreadlyContext.Provider value={{
+      currentUser, setCurrentUser, sessionLoading, signOut, authenticate, authOpen, setAuthOpen, requireSignIn,
+      communities, directoryStatus: directory.status, directoryError: directory.error, reloadDirectory: directory.retry,
+      communityChanges, changeCommunity, notice, reportError, dismissNotice: () => setNotice(null),
+      createPostOpen, showComposer, closeComposer: () => setCreatePostOpen(false),
+      createCommunityOpen, showCommunityForm, closeCommunityForm: () => setCreateCommunityOpen(false),
+      editingPost, setEditingPost, deletePost, postChanges, rememberPost, postVersion,
+      refreshPosts: () => setPostVersion((version) => version + 1),
+      socket: viewer && live?.viewer === viewer ? live.connection : null, unread, noticeVersion, toggleJoin,
+    }}>
+      {children}
+    </ThreadlyContext.Provider>
+  )
 }

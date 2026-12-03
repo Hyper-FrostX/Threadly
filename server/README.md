@@ -1,114 +1,102 @@
-# Threadly API
+# SocialEcho API
 
-The Express API is organized into routes, controllers, services, repositories, and validation middleware. The repository layer uses Node's built-in `node:sqlite`; MongoDB and Mongoose are intentionally deferred.
+Default base URL is http://localhost:5000/api. REST uses JSON except for file uploads. Successful responses use { success, data } and include meta for paginated routes. Errors use { success: false, error: { code, message } }. Successful delete and logout operations return 204.
 
-## Requirements and setup
+## Endpoints
 
-- Node.js 22.13 or newer.
-- `npm install --prefix server`
-- Optional: copy `.env.example` to `.env`.
+| Method and path | Authentication | Behavior |
+| --- | --- | --- |
+| GET /health | Public | Pings MongoDB |
+| POST /auth/register | Public | Creates an account and sets a session cookie |
+| POST /auth/login | Public | Authenticates and sets a session cookie |
+| POST /auth/logout | Optional | Revokes the current session and clears its cookie |
+| GET /auth/me | Required | Returns the signed-in user |
+| GET /users?q=prefix | Public | Lists matching usernames, at most 12 |
+| GET /users/:userId | Public | Finds a user by ID or username with follow counts |
+| GET /users/:userId/posts | Public | Lists a user's posts |
+| GET /users/:userId/followers | Public | Pages through a user's followers |
+| GET /users/:userId/following | Public | Pages through the accounts a user follows |
+| PUT /users/profile | Required | Updates the current profile |
+| POST or DELETE /users/:userId/follow | Required | Follows or unfollows a user |
+| GET /communities | Public | Lists Spaces. Signed-in clients may add joined=true |
+| GET /communities/:communityId | Public | Finds a Space by ID or name |
+| GET /communities/:communityId/members | Public | Pages through members, starting with the owner |
+| POST /communities | Required | Creates a Space owned by the caller |
+| PUT /communities/:communityId | Owner | Edits a Space |
+| POST or DELETE /communities/:communityId/join | Required | Joins or leaves a Space |
+| GET /posts | Public | Lists posts, optionally filtered by communityId or authorId |
+| GET /posts/saved | Required | Lists only the caller's bookmarks |
+| GET /posts/:postId | Public | Returns a post and any image information |
+| GET /posts/images/:name | Public | Serves an image attached to a visible post |
+| POST /posts | Required | Publishes a post |
+| PUT /posts/:postId | Author | Edits a post |
+| DELETE /posts/:postId | Author or Space owner | Removes a post and its related records |
+| POST /posts/:postId/vote | Required | Sets the vote to -1, 0, or 1 |
+| PUT /posts/:postId/bookmark | Required | Sets bookmark state. The compatibility POST endpoint toggles it if omitted |
+| GET /posts/:postId/comments | Public | Pages through comments oldest first |
+| POST /posts/:postId/comments | Required | Adds a top-level comment |
+| POST /comments/:commentId/replies | Required | Adds a reply |
+| POST /comments/:commentId/vote | Required | Sets the comment vote to -1, 0, or 1 |
+| PUT or DELETE /comments/:commentId | Author | Changes a comment or leaves a deleted marker for its replies |
+| GET /search?q=term | Public | Searches people, Spaces, posts, and hashtags |
+| GET /notifications | Required | Lists notifications and returns unread count in meta |
+| GET /notifications/unread | Required | Returns the unread notification total |
+| PATCH /notifications/:notificationId/read | Recipient | Marks one notification read or unread |
+| PATCH /notifications/read-all | Required | Marks all the caller's notifications read |
+| GET /conversations | Required | Lists private conversations and unread counts. Accepts page, limit, and q |
+| GET /conversations/unread | Required | Returns the unread message total |
+| POST /conversations | Required | Finds or creates the private conversation for the caller and userId |
+| GET /conversations/:id | Participant | Gets the conversation and partner details |
+| GET /conversations/:id/messages | Participant | Returns message history and meta.nextCursor. Pass it as before on the next request |
+| PATCH /conversations/:id/read | Participant | Marks received messages read through the supplied message ID |
 
-Run the API from the project root:
+Public post, profile, and Space endpoints can include caller-specific state when given a session. An HTTP client can send the session cookie or send its JWT as Authorization: Bearer. Never log the cookie or token.
 
-```powershell
-npm run dev:server
-```
+## Payloads and pagination
 
-The default API URL is `http://localhost:5000/api`. The SQLite file defaults to `server/data/threadly.sqlite`; `DATABASE_PATH` can override it. The file and its WAL files are ignored by source control.
+- Registration uses username, email, and password, with optional displayName. Login uses identity and password, where identity is an email address or username. The explicit email and username fields also work. The signed-in user can see their email through GET /auth/me.
+- Profile edits accept displayName, bio, location, avatar or avatarUrl, and coverUrl. Image URLs use HTTPS. An empty value clears the corresponding image.
+- Space creation uses name, title, and description. Space edits accept title, description, and about. The owner holds an implicit membership.
+- A new post uses communityId, title, and an optional body. Uploads use multipart/form-data, with the file under image. JSON can set a compatible HTTPS image URL or use removeImage to remove an existing image. Votes use { value }. Bookmark updates use { bookmarked }.
+- Comments and replies use { body }. Each returned comment has parentCommentId for thread reconstruction. Deleted comments keep a placeholder and are excluded from the visible count.
+- Endpoints with page and limit start at page 1 and cap limit at 100. Feeds accept latest, popular, and trending. Search accepts #tag for exact hashtags and @username for username suggestions. Only posts in search results are paginated.
+- Individual notification updates accept optional { read: false } to make the notification unread. Conversation reads use { through: messageId }.
 
-Environment variables:
+## Socket.IO
 
-| Variable | Default | Description |
-|---|---|---|
-| `PORT` | `5000` | HTTP port |
-| `CLIENT_URL` | `http://localhost:5173` | Allowed browser origin |
-| `DATABASE_PATH` | `./data/threadly.sqlite` | SQLite database file |
-| `JWT_SECRET` | Generated once and stored in SQLite in development | Production must set a unique secret of at least 32 characters |
-| `JWT_EXPIRES_IN` | `7d` | Access-token lifetime (`s`, `m`, `h`, or `d`) |
+Socket.IO uses the same host as the API, with the standard /socket.io path. Browser connections use the session cookie. Other clients can use handshake.auth.token. The server joins private rooms from the verified session. All history and send operations check participation.
 
-Seed content is inserted once when the database is empty. Seed accounts are public read-only profiles without login credentials. New account records and supported interactions are persisted.
+| Direction | Event | Fields |
+| --- | --- | --- |
+| Client to server | message:send | conversationId, clientId, body |
+| Client to server | message:typing | conversationId, typing |
+| Server to client | message:new | Persisted message with server-derived senderId |
+| Server to client | message:read | conversationId, userId, through, createdAt, readAt |
+| Server to client | message:typing | conversationId, device, typing |
+| Server to client | presence:changed | username, online |
+| Server to client | notifications:changed | Refresh notification list and unread count |
+| Server to client | conversations:changed | Refresh conversation list |
 
-## Authentication
+Send acknowledgments are { ok: true, data } on success and { ok: false, code, message } on error. Keep the same clientId when retrying an unconfirmed message. The client reconciles history on reconnection. Closing one tab leaves presence online while another authenticated connection is active.
 
-Register with `POST /api/auth/register`:
+## SQLite schema
 
-```json
-{
-  "username": "reader_1",
-  "displayName": "A Threadly Reader",
-  "email": "reader@example.test",
-  "password": "a-long-password",
-  "confirmPassword": "a-long-password"
-}
-```
+Use the mapper in scripts/migrate-sqlite.js for an existing SQL export. It reads the following tables and common snake_case or camelCase column names. Users are required. Missing optional tables represent zero records. Unsupported populated tables stop the dry run with an error so they can be mapped explicitly.
 
-Passwords are hashed with bcrypt before storage. Registration and `POST /api/auth/login` return a Bearer access token and a safe user object. Login accepts `identity` (email or username) and `password`. Send `Authorization: Bearer <accessToken>` to protected endpoints. `GET /api/auth/me` returns the signed-in user; `POST /api/auth/logout` revokes that token's session.
+| Table | Important columns |
+| --- | --- |
+| users | id, username, email, password_hash, display_name, bio, location, avatar_url, cover_url, karma |
+| communities or spaces | id, name, title, description, owner_id, about, color |
+| posts | id, author_id, community_id, title, body, image_url |
+| comments | id, post_id, author_id, parent_comment_id, body, deleted_at |
+| memberships, community_memberships, or community_members | community_id, user_id, optional role |
+| votes or post_votes | post_id, user_id, value |
+| comment_votes | comment_id, user_id, value |
+| bookmarks | post_id, user_id |
+| follows or follow_relationships | user_id and target_id, or follower_id and followed_id |
+| sessions or auth_sessions | id, user_id, expires_at, optional revoked_at |
+| conversations | id, user1_id, user2_id |
+| messages | id, conversation_id, sender_id, body, client_id, read_at or read |
+| notifications | id, user_id, actor_id, type, title, body, read, post_id, comment_id, conversation_id, optional target_url |
 
-There is no refresh-token endpoint. The access token is valid for the configured lifetime; users sign in again after expiry. Logout removes the browser session and revokes its server-side session record. Production deployments must configure `JWT_SECRET` and protect the SQLite file and backups.
-
-## Response format
-
-Successful JSON responses use:
-
-```json
-{ "success": true, "data": {}, "meta": {} }
-```
-
-`meta` is present where pagination applies. Delete and logout endpoints return `204 No Content`.
-
-Errors use:
-
-```json
-{
-  "success": false,
-  "error": {
-    "code": "VALIDATION_ERROR",
-    "message": "Request validation failed.",
-    "details": [{ "field": "title", "message": "Must be between 5 and 200 characters." }]
-  }
-}
-```
-
-## API endpoints
-
-All paths below are relative to `/api`.
-
-| Module | Public endpoints | Protected endpoints |
-|---|---|---|
-| Health | `GET /health` | — |
-| Authentication | `POST /auth/register`, `POST /auth/login` | `GET /auth/me`, `POST /auth/logout` |
-| Users | `GET /users`, `GET /users/:userId`, `GET /users/:userId/posts`, `GET /users/:userId/followers`, `GET /users/:userId/following` | `PUT /users/profile`, `POST` / `DELETE /users/:userId/follow` |
-| Spaces | `GET /communities`, `GET /communities/:communityId` | `POST /communities`, `POST` / `DELETE /communities/:communityId/join` |
-| Posts | `GET /posts`, `GET /posts/:postId`, `GET /posts/:postId/comments` | `POST /posts`, `PUT` / `DELETE /posts/:postId`, `POST /posts/:postId/vote`, `POST /posts/:postId/bookmark`, `GET /posts/saved`, `POST /posts/:postId/comments` |
-| Comments | — | `POST /comments/:commentId/replies`, `PUT` / `DELETE /comments/:commentId`, `POST /comments/:commentId/vote` |
-| Notifications | — | `GET /notifications`, `PATCH /notifications/:notificationId/read` |
-| Search | `GET /search?q=term` | — |
-
-Post and user-post listings accept `page`, `limit` (1–100), and `sort` (`latest`, `popular`, or `trending`). Posts can be filtered by exact `communityId` or `authorId`. Authenticated post reads include the current user's vote and bookmark state.
-
-Post creation example:
-
-```json
-{
-  "communityId": "community-webdev",
-  "title": "A useful discussion",
-  "body": "Post details go here.",
-  "image": null
-}
-```
-
-Vote body: `{"value":1}`. Values are `1`, `-1`, or `0` to remove a vote. Comment bodies use `{"body":"A thoughtful reply."}`. Post and comment mutations enforce ownership on the server.
-
-## Implemented and deferred functionality
-
-The API persists registration, login sessions, profile display name/bio/location, follows, Space memberships, posts, votes, bookmarks, nested comments, and notifications. It enforces unique usernames/emails, protected routes, and post/comment ownership. Following, post appreciation, and new comments create persisted notifications.
-
-Space editing/deletion, profile image uploads, moderation roles, user blocking/reporting, comment/report workflows, messaging, polls, mentions/hashtags, account preferences, and administrator tools are not implemented yet. Public search is currently a bounded in-process match over SQLite-backed records rather than a full-text index. Notification updates are request/poll based; there is no real-time transport.
-
-Run the API integration tests with:
-
-```powershell
-npm test --prefix server
-```
-
-The tests cover registration, duplicate account handling, login-protected operations, ownership checks, nested replies, notifications, logout revocation, and reading persisted posts from a new server process.
+Creation and update timestamps and existing base scores are preserved when present. Time values without a timezone are interpreted as UTC. The report counts expired and revoked sessions separately. Owner membership rows are implicit. A legacy Space with no recorded owner keeps its members and posts without granting moderation to an inferred owner. Seed profiles without a bcrypt hash retain their public content with sign-in disabled. The private signing metadata stays in the backup, and existing users sign in again with a new session. Keep the source and all verified backups until the migrated records and accounts have been checked. Local image paths and unsupported notification types need a source-specific mapping before import.

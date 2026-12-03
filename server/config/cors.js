@@ -1,6 +1,3 @@
 import { env } from './env.js'
 
-export const corsOptions = {
-  origin: env.clientUrl,
-  credentials: true,
-}
+export const corsOptions = { origin: env.clientUrls, credentials: true }

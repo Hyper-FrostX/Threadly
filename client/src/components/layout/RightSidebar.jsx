@@ -1,15 +1,19 @@
 import { ArrowUpRight, Flame, MessageCircle, Search, Users } from 'lucide-react'
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { useThreadly } from '../../context/ThreadlyContext.jsx'
+import { useThreadly } from '../../context/threadly.js'
 import HealthBadge from '../common/HealthBadge.jsx'
+import { useApiResource } from '../../hooks/useApiResource.js'
+import { getPosts } from '../../services/postService.js'
 
 export default function RightSidebar() {
-  const { communities, posts } = useThreadly()
+  const { communities, postVersion } = useThreadly()
+  const loader = useCallback(() => getPosts({ sort: 'popular', limit: 3 }), [])
+  const { data } = useApiResource(loader, postVersion)
   const [query, setQuery] = useState('')
   const navigate = useNavigate()
   const trending = [...communities].sort((a, b) => b.members - a.members).slice(0, 4)
-  const discussions = [...posts].sort((a, b) => b.score - a.score).slice(0, 3)
+  const discussions = data?.posts || []
 
   function submitSearch(event) {
     event.preventDefault()
@@ -24,8 +28,8 @@ export default function RightSidebar() {
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           className="h-11 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted"
-          placeholder="Search Threadly"
-          aria-label="Search Threadly"
+          placeholder="Search SocialEcho"
+          aria-label="Search SocialEcho"
         />
       </form>
       <section className="side-card">
@@ -40,8 +44,8 @@ export default function RightSidebar() {
                 {community.name.charAt(0).toUpperCase()}
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-semibold">{community.title || community.name}</span>
-                <span className="block text-xs text-muted">{community.members.toLocaleString()} members</span>
+                <span className="block truncate text-sm font-semibold">t/{community.name}</span>
+                <span className="block text-xs text-muted">{community.members.toLocaleString()} {community.members === 1 ? 'member' : 'members'}</span>
               </span>
               <span className="text-xs font-medium text-muted">#{index + 1}</span>
             </Link>
@@ -54,7 +58,7 @@ export default function RightSidebar() {
           {discussions.map((post) => (
             <Link key={post.id} to={`/post/${post.id}`} className="group block">
               <p className="text-sm font-semibold leading-5 transition group-hover:text-primary">{post.title}</p>
-              <p className="mt-1 text-xs text-muted">{post.community} · {post.commentCount} replies</p>
+              <p className="mt-1 text-xs text-muted">t/{post.community} · {post.commentCount} {post.commentCount === 1 ? 'reply' : 'replies'}</p>
             </Link>
           ))}
         </div>
@@ -67,7 +71,7 @@ export default function RightSidebar() {
         </Link>
       </section>
       <section className="rounded-2xl border border-line bg-surface/60 p-4">
-        <div className="mb-3 text-sm font-semibold">A little about Threadly</div>
+        <div className="mb-3 text-sm font-semibold">About SocialEcho</div>
         <p className="text-xs leading-5 text-muted">A calmer corner of the internet, built around communities and thoughtful conversation.</p>
         <div className="mt-4 flex items-center justify-between border-t border-line pt-3">
           <span className="text-xs text-muted">Made for good conversations</span>

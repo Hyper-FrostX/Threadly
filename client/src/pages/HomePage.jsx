@@ -1,5 +1,5 @@
 import { ImagePlus, Link2, PenLine } from 'lucide-react'
-import { useThreadly } from '../context/ThreadlyContext.jsx'
+import { useThreadly } from '../context/threadly.js'
 import Avatar from '../components/common/Avatar.jsx'
 import HealthBadge from '../components/common/HealthBadge.jsx'
 import PostFeed from '../components/posts/PostFeed.jsx'
@@ -9,22 +9,19 @@ const dateLabel = new Intl.DateTimeFormat('en', { weekday: 'long', month: 'long'
   .toUpperCase()
 
 export default function HomePage() {
-  const { currentUser, users, communities, setCreatePostOpen } = useThreadly()
-  const profile = users.find((user) => user.username === currentUser.username) || currentUser
-  const joinedCount = communities.filter((community) => community.joined).length
+  const { currentUser, sessionLoading, showComposer } = useThreadly()
   return (
     <div className="space-y-5">
-      <section className="home-welcome page-heading">
+      <section className="page-heading">
         <div>
           <p className="eyebrow">{dateLabel}</p>
-          <h1 className="mt-2 max-w-lg text-[26px] font-extrabold leading-tight tracking-[-0.045em] sm:text-[30px]">A little more of what brings us together.</h1>
-          <p className="mt-2 max-w-lg text-sm leading-6 text-muted">Fresh ideas from the spaces you care about, gathered in one thoughtful feed.</p>
-          <p className="mt-4 text-xs font-semibold text-primary">{joinedCount} {joinedCount === 1 ? 'space' : 'spaces'} in your orbit</p>
+          <h1 className="mt-1 text-[26px] font-extrabold tracking-[-0.04em]">Your community, in the loop.</h1>
+          <p className="mt-1 text-sm text-muted">The conversations you care about, all in one place.</p>
         </div>
         <HealthBadge />
       </section>
-      <button type="button" onClick={() => setCreatePostOpen(true)} className="composer-card">
-        <Avatar name={profile.displayName} />
+      <button type="button" disabled={sessionLoading} onClick={() => showComposer()} className="composer-card">
+        <Avatar name={currentUser?.displayName} source={currentUser?.avatar} />
         <span className="flex-1 text-left text-sm text-muted">Share something with your communities...</span>
         <span className="hidden items-center gap-3 text-muted sm:flex">
           <ImagePlus size={18} />

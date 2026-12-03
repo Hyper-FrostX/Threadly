@@ -1,63 +1,43 @@
-import { useEffect, useRef, useState } from 'react'
-import { getPosts } from '../services/postService.js'
-import { getUserPosts } from '../services/userService.js'
+import { useEffect, useState } from 'react'
+import { useThreadly } from '../context/threadly.js'
+import { getPosts, getSaved } from '../services/postService.js'
 
-export function usePostListing({ initialSort = 'latest', communityId, authorId }) {
+export function usePostListing({ initialSort = 'latest', communityId, authorId, saved }) {
+  const { currentUser, postChanges, postVersion } = useThreadly()
+  const viewer = currentUser?.id
   const [sort, setSort] = useState(initialSort)
-  const [posts, setPosts] = useState([])
-  const [pagination, setPagination] = useState(null)
   const [page, setPage] = useState(1)
   const [retryKey, setRetryKey] = useState(0)
-  const [requestState, setRequestState] = useState({ key: null, status: 'loading', error: null })
-  const requestId = useRef(0)
-  const requestKey = `${sort}:${communityId || ''}:${authorId || ''}:${page}:${retryKey}`
+  const [state, setState] = useState({ key: '', request: '', posts: [], pagination: null, error: null })
+  const key = [sort, communityId, authorId, saved, viewer].join(':')
+  const request = [key, retryKey, postVersion, page].join(':')
 
   useEffect(() => {
     let active = true
-    const currentRequestId = ++requestId.current
-
-    const request = authorId
-      ? getUserPosts(authorId, { page, limit: 10, sort })
-      : getPosts({ page, limit: 10, sort, communityId })
-    request
-      .then((result) => {
-        if (!active || currentRequestId !== requestId.current) return
-        setPosts((current) => page === 1 ? result.posts : [...current, ...result.posts])
-        setPagination(result.pagination)
-        setRequestState({ key: requestKey, status: 'success', error: null })
+    const load = saved ? getSaved : getPosts
+    load({ page, limit: 10, sort, communityId, authorId }).then((result) => {
+      if (!active) return
+      setState((previous) => {
+        const rows = page === 1 || previous.key !== key ? [] : previous.posts
+        const posts = [...new Map([...rows, ...result.posts].map((post) => [post.id, post])).values()]
+        return { key, request, posts, pagination: result.pagination, error: null }
       })
-      .catch((requestError) => {
-        if (!active || currentRequestId !== requestId.current) return
-        setRequestState({ key: requestKey, status: 'error', error: requestError })
-      })
+    }).catch((error) => {
+      if (active) setState((previous) => ({ ...previous, key, request, error, posts: previous.key === key ? previous.posts : [] }))
+    })
+    return () => { active = false }
+  }, [authorId, communityId, key, page, request, saved, sort])
 
-    return () => {
-      active = false
-    }
-  }, [authorId, communityId, page, requestKey, retryKey, sort])
+  const rows = state.key === key ? state.posts : []
+  const posts = rows.map((post) => Object.hasOwn(postChanges, post.id) ? postChanges[post.id] : post)
+    .filter((post) => post && (!saved || post.bookmarked) && (!communityId || post.communityId === communityId))
 
-  function changeSort(nextSort) {
-    if (sort === nextSort && page === 1) {
-      setRetryKey((key) => key + 1)
-      return
-    }
-    setPosts([])
-    setPagination(null)
-    setPage(1)
-    setSort(nextSort)
-  }
-
-  const currentRequest = requestState.key === requestKey
   return {
-    posts,
-    pagination,
-    page,
-    status: currentRequest ? requestState.status : 'loading',
-    error: currentRequest ? requestState.error : null,
-    retry: () => setRetryKey((key) => key + 1),
-    loadMore: () => setPage((current) => current + 1),
-    changeSort,
-    selectedSort: sort,
-    canLoadMore: Boolean(pagination?.hasNextPage),
+    posts, status: state.request !== request ? 'loading' : state.error ? 'error' : 'success',
+    error: state.request === request ? state.error : null,
+    retry: () => setRetryKey((count) => count + 1),
+    loadMore: () => setPage((count) => count + 1),
+    changeSort: (value) => { setPage(1); setSort(value) },
+    selectedSort: sort, canLoadMore: Boolean(state.key === key && state.pagination?.hasNextPage),
   }
 }

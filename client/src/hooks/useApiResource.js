@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 
-export function useApiResource(loader) {
+export function useApiResource(loader, version) {
   const [reloadKey, setReloadKey] = useState(0)
   const [state, setState] = useState({
     data: null,
@@ -15,17 +15,17 @@ export function useApiResource(loader) {
     let active = true
     loader()
       .then((data) => {
-        if (active) setState({ data, loader, reloadKey, status: 'success', error: null })
+        if (active) setState({ data, loader, reloadKey, version, status: 'success', error: null })
       })
       .catch((error) => {
-        if (active) setState((current) => ({ ...current, loader, reloadKey, status: 'error', error }))
+        if (active) setState((current) => ({ ...current, loader, reloadKey, version, status: 'error', error }))
       })
     return () => {
       active = false
     }
-  }, [loader, reloadKey])
+  }, [loader, reloadKey, version])
 
-  const matchesCurrentRequest = state.loader === loader && state.reloadKey === reloadKey
+  const matchesCurrentRequest = state.loader === loader && state.reloadKey === reloadKey && state.version === version
   return {
     data: state.data,
     status: matchesCurrentRequest ? state.status : 'loading',

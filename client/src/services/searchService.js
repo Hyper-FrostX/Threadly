@@ -1,29 +1,8 @@
 import api, { unwrapResponse } from './api.js'
+import { normalizeCommunity } from './communityService.js'
+import { normalizePost } from './postService.js'
 
-export async function searchAll(query) {
-  const response = await api.get('/search', { params: { q: query } })
-  const result = unwrapResponse(response)
-  return {
-    ...result,
-    communities: Array.isArray(result.communities)
-      ? result.communities.map((community) => ({
-          ...community,
-          members: community.memberCount ?? 0,
-          joined: community.joined ?? false,
-        }))
-      : [],
-    users: result.users ?? [],
-    posts: (result.posts ?? []).map((post) => ({
-      ...post,
-      communityId: post.community?.id ?? post.communityId,
-      community: post.community?.name ?? post.community,
-      communityTitle: post.community?.title,
-      communityInfo: post.community,
-      authorId: post.author?.id ?? post.authorId,
-      author: post.author?.username ?? post.author,
-      authorProfile: post.author,
-      commentCount: post.commentCount ?? 0,
-      userVote: 0,
-    })),
-  }
+export async function searchAll(query, page, signal) {
+  const result = unwrapResponse(await api.get('/search', { params: { q: query, page }, signal }))
+  return { ...result, communities: result.communities.map(normalizeCommunity), posts: result.posts.map(normalizePost) }
 }

@@ -36,7 +36,6 @@ body {
   font-family: var(--font-sans);
   background-color: var(--color-background);
   color: var(--color-ink);
-  letter-spacing: -0.01em;
 }
 
 button,
@@ -50,42 +49,35 @@ button {
   cursor: pointer;
 }
 
-button:focus-visible,
-a:focus-visible,
-input:focus-visible,
-textarea:focus-visible,
-select:focus-visible {
-  outline: 3px solid color-mix(in srgb, var(--color-primary) 48%, transparent);
-  outline-offset: 3px;
-}
-
 ::selection {
   background: color-mix(in srgb, var(--color-primary) 24%, transparent);
 }
 
-.icon-button {
-  display: inline-flex;
-  width: 40px;
-  height: 40px;
-  align-items: center;
-  justify-content: center;
-  border-radius: 14px;
-  color: var(--color-muted);
-  transition: background-color 160ms ease, color 160ms ease;
-}
+@layer components {
+  .icon-button {
+    display: inline-flex;
+    width: 40px;
+    height: 40px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 12px;
+    color: var(--color-muted);
+    transition: background-color 160ms ease, color 160ms ease;
+  }
 
-.icon-button:hover {
-  background: var(--color-background);
-  color: var(--color-ink);
+  .icon-button:hover {
+    background: var(--color-background);
+    color: var(--color-ink);
+  }
 }
 
 .nav-link,
 .community-nav-link {
   display: flex;
-  min-height: 44px;
+  min-height: 42px;
   align-items: center;
   gap: 12px;
-  border-radius: 13px;
+  border-radius: 11px;
   padding: 0 12px;
   color: var(--color-muted);
   font-size: 13px;
@@ -97,12 +89,12 @@ select:focus-visible {
 .community-nav-link:hover,
 .nav-link-active,
 .community-nav-active {
-  background: color-mix(in srgb, var(--color-primary) 8%, var(--color-surface));
+  background: var(--color-surface);
   color: var(--color-ink);
 }
 
 .nav-link-active {
-  box-shadow: inset 3px 0 0 var(--color-primary);
+  box-shadow: 0 1px 3px rgb(23 32 51 / 5%);
 }
 
 .nav-link-active svg {
@@ -123,7 +115,7 @@ select:focus-visible {
   width: 38px;
   height: 38px;
   overflow: hidden;
-  border-radius: 15px;
+  border-radius: 13px;
   background: var(--color-primary);
   color: white;
   font-size: 14px;
@@ -136,25 +128,25 @@ select:focus-visible {
 .profile-card {
   overflow: hidden;
   border: 1px solid var(--color-line);
-  border-radius: 20px;
+  border-radius: 16px;
   background: var(--color-surface);
-  box-shadow: 0 5px 22px rgb(70 48 35 / 3%);
+  box-shadow: 0 2px 6px rgb(23 32 51 / 2%);
 }
 
 .post-card {
-  padding: 20px;
-  transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+  overflow: visible;
+  padding: 18px;
+  transition: border-color 180ms ease, box-shadow 180ms ease;
   animation: card-enter 300ms ease both;
 }
 
 .post-card:hover {
-  border-color: color-mix(in srgb, var(--color-primary) 25%, var(--color-line));
-  box-shadow: 0 10px 28px rgb(70 48 35 / 6%);
-  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--color-line) 72%, var(--color-muted));
+  box-shadow: 0 5px 16px rgb(23 32 51 / 4%);
 }
 
 .side-card {
-  padding: 18px;
+  padding: 16px;
 }
 
 .section-label {
@@ -174,132 +166,9 @@ select:focus-visible {
 
 .eyebrow {
   color: var(--color-primary);
-  font-size: 10px;
+  font-size: 9px;
   font-weight: 800;
-  letter-spacing: 0.13em;
-}
-
-.home-welcome {
-  position: relative;
-  overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--color-primary) 16%, var(--color-line));
-  border-radius: 22px;
-  background:
-    radial-gradient(circle at 93% 8%, color-mix(in srgb, var(--color-primary) 13%, transparent), transparent 34%),
-    color-mix(in srgb, var(--color-surface) 92%, #f8e9df);
-  padding: 24px;
-}
-
-.home-welcome::after {
-  position: absolute;
-  right: 24px;
-  bottom: -34px;
-  width: 110px;
-  height: 110px;
-  border: 1px solid color-mix(in srgb, var(--color-primary) 16%, transparent);
-  border-radius: 50%;
-  content: "";
-}
-
-.community-page-card {
-  overflow: hidden;
-  border: 1px solid var(--color-line);
-  border-radius: 22px;
-  background: var(--color-surface);
-  box-shadow: 0 5px 22px rgb(70 48 35 / 3%);
-}
-
-.community-cover,
-.profile-cover {
-  position: relative;
-  display: flex;
-  min-height: 124px;
-  align-items: flex-start;
-  justify-content: space-between;
-  overflow: hidden;
-  padding: 18px 22px;
-}
-
-.community-cover-label,
-.profile-cover-label {
-  position: relative;
-  z-index: 1;
-  border: 1px solid color-mix(in srgb, var(--color-primary) 16%, transparent);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--color-surface) 82%, transparent);
-  padding: 7px 11px;
-  color: var(--color-primary);
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.community-cover-orbit,
-.profile-cover-orbit {
-  position: absolute;
-  right: 7%;
-  bottom: -72px;
-  display: flex;
-  width: 190px;
-  height: 190px;
-  align-items: flex-start;
-  justify-content: center;
-  border: 1px solid color-mix(in srgb, var(--color-primary) 20%, transparent);
-  border-radius: 50%;
-  padding-top: 21px;
-  color: color-mix(in srgb, var(--color-primary) 42%, transparent);
-  font-size: 72px;
-  font-weight: 800;
-}
-
-.profile-cover {
-  min-height: 138px;
-  background:
-    radial-gradient(circle at 78% 16%, rgb(173 98 78 / 18%), transparent 35%),
-    linear-gradient(110deg, #f1dfd4, #f6ece5 58%, #eee5df);
-}
-
-html.dark .profile-cover {
-  background:
-    radial-gradient(circle at 78% 16%, rgb(220 148 123 / 18%), transparent 35%),
-    linear-gradient(110deg, #3b302b, #342c28 58%, #2d2825);
-}
-
-.profile-metrics {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  border-top: 1px solid var(--color-line);
-  padding-top: 16px;
-}
-
-.profile-metrics > div {
-  padding-left: 16px;
-}
-
-.profile-metrics > div:first-child {
-  padding-left: 0;
-}
-
-.profile-metrics > div + div {
-  border-left: 1px solid var(--color-line);
-}
-
-.auth-page {
-  display: grid;
-  place-items: center;
-  background:
-    radial-gradient(circle at 12% 18%, color-mix(in srgb, var(--color-primary) 11%, transparent), transparent 28%),
-    radial-gradient(circle at 90% 82%, color-mix(in srgb, var(--color-primary) 8%, transparent), transparent 32%),
-    var(--color-background);
-}
-
-.auth-card {
-  border: 1px solid var(--color-line);
-  border-radius: 24px;
-  background: var(--color-surface);
-  padding: 28px;
-  box-shadow: 0 16px 48px rgb(70 48 35 / 7%);
+  letter-spacing: 0.15em;
 }
 
 .composer-card {
@@ -308,7 +177,7 @@ html.dark .profile-cover {
   align-items: center;
   gap: 12px;
   border: 1px solid var(--color-line);
-  border-radius: 18px;
+  border-radius: 16px;
   background: var(--color-surface);
   padding: 14px;
   text-align: left;
@@ -325,7 +194,7 @@ html.dark .profile-cover {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  border-radius: 11px;
+  border-radius: 9px;
   background: color-mix(in srgb, var(--color-primary) 9%, var(--color-surface));
   padding: 8px 10px;
   color: var(--color-primary);
@@ -335,18 +204,18 @@ html.dark .profile-cover {
 
 .feed-tabs {
   display: flex;
-  gap: 7px;
-  margin-bottom: 16px;
+  gap: 5px;
+  border-bottom: 1px solid var(--color-line);
+  margin-bottom: 14px;
 }
 
 .feed-tab {
-  border: 1px solid transparent;
-  border-radius: 999px;
-  padding: 8px 14px;
+  position: relative;
+  padding: 0 12px 12px;
   color: var(--color-muted);
   font-size: 12px;
   font-weight: 700;
-  transition: color 160ms ease, background-color 160ms ease, border-color 160ms ease;
+  transition: color 160ms ease;
 }
 
 .feed-tab:hover,
@@ -354,46 +223,40 @@ html.dark .profile-cover {
   color: var(--color-primary);
 }
 
-.feed-tab-active {
-  border-color: color-mix(in srgb, var(--color-primary) 18%, var(--color-line));
-  background: color-mix(in srgb, var(--color-primary) 9%, var(--color-surface));
+.feed-tab-active::after {
+  position: absolute;
+  right: 12px;
+  bottom: -1px;
+  left: 12px;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--color-primary);
+  content: "";
 }
 
-.post-community-mark {
+.vote-button {
   display: inline-flex;
-  width: 38px;
-  height: 38px;
+  height: 30px;
+  width: 30px;
   align-items: center;
   justify-content: center;
-  border-radius: 14px;
-  color: white;
-  font-size: 14px;
-  font-weight: 800;
+  border-radius: 999px;
+  color: var(--color-muted);
+  transition: background-color 150ms ease, color 150ms ease;
 }
 
-.post-community-title {
-  color: var(--color-ink);
-  font-size: 13px;
-  font-weight: 800;
-  transition: color 150ms ease;
-}
-
-.post-community-title:hover {
+.vote-button:hover,
+.vote-active {
+  background: color-mix(in srgb, var(--color-primary) 12%, transparent);
   color: var(--color-primary);
 }
 
-.post-author-line {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--color-muted);
-  font-size: 11px;
+.vote-down-active {
+  background: rgb(59 130 246 / 10%);
+  color: #3b82f6;
 }
 
-.appreciate-button,
-.post-action-link,
-.post-save-button,
-.post-downvote-button {
+.action-pill {
   display: inline-flex;
   min-height: 32px;
   align-items: center;
@@ -403,36 +266,12 @@ html.dark .profile-cover {
   color: var(--color-muted);
   font-size: 11px;
   font-weight: 600;
-  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+  transition: background-color 150ms ease, color 150ms ease;
 }
 
-.appreciate-button {
-  min-height: 36px;
-  border: 1px solid color-mix(in srgb, var(--color-primary) 20%, var(--color-line));
-  background: color-mix(in srgb, var(--color-primary) 8%, var(--color-surface));
-  color: var(--color-primary);
-}
-
-.appreciate-button:hover,
-.appreciate-button-active {
-  border-color: color-mix(in srgb, var(--color-primary) 40%, var(--color-line));
-  background: color-mix(in srgb, var(--color-primary) 16%, var(--color-surface));
-}
-
-.post-action-link:hover,
-.post-save-button:hover,
-.post-downvote-button:hover {
-  background: color-mix(in srgb, var(--color-primary) 7%, var(--color-surface));
+.action-pill:hover {
+  background: var(--color-background);
   color: var(--color-ink);
-}
-
-.post-downvote-button-active {
-  background: color-mix(in srgb, #7587b5 16%, var(--color-surface));
-  color: #7587b5;
-}
-
-.post-save-button-active {
-  color: var(--color-primary);
 }
 
 .button-primary,
@@ -442,7 +281,7 @@ html.dark .profile-cover {
   align-items: center;
   justify-content: center;
   gap: 7px;
-  border-radius: 12px;
+  border-radius: 10px;
   padding: 0 15px;
   font-size: 13px;
   font-weight: 700;
@@ -477,33 +316,39 @@ html.dark .profile-cover {
   font-weight: 700;
 }
 
-.form-control {
-  display: block;
-  width: 100%;
-  margin-top: 7px;
-  border: 1px solid var(--color-line);
-  border-radius: 12px;
-  background: var(--color-background);
-  padding: 10px 12px;
-  color: var(--color-ink);
-  font-size: 13px;
-  font-weight: 400;
-  outline: none;
-  transition: border-color 150ms ease, box-shadow 150ms ease;
+@layer components {
+  .form-control {
+    display: block;
+    width: 100%;
+    margin-top: 7px;
+    border: 1px solid var(--color-line);
+    border-radius: 10px;
+    background: var(--color-background);
+    padding: 10px 12px;
+    color: var(--color-ink);
+    font-size: 13px;
+    font-weight: 400;
+    outline: none;
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+  }
+
+  .form-control:focus {
+    border-color: color-mix(in srgb, var(--color-primary) 55%, var(--color-line));
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 12%, transparent);
+  }
+
+  .form-control::placeholder {
+    color: var(--color-muted);
+  }
 }
 
-.form-control:focus {
-  border-color: color-mix(in srgb, var(--color-primary) 55%, var(--color-line));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 12%, transparent);
-}
-
-.form-control::placeholder {
-  color: var(--color-muted);
+button:disabled {
+  cursor: default;
+  opacity: 0.65;
 }
 
 .community-card {
-  padding: 18px;
-  border-radius: 20px;
+  padding: 16px;
   transition: transform 160ms ease, box-shadow 160ms ease;
 }
 
@@ -514,7 +359,7 @@ html.dark .profile-cover {
 
 .empty-state {
   border: 1px dashed var(--color-line);
-  border-radius: 20px;
+  border-radius: 16px;
   background: color-mix(in srgb, var(--color-surface) 70%, transparent);
   padding: 36px 20px;
   text-align: center;
@@ -525,13 +370,11 @@ html.dark .profile-cover {
 .mobile-nav-link {
   display: flex;
   min-height: 40px;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  border-radius: 12px;
+  border-radius: 10px;
   color: var(--color-muted);
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 700;
 }
 
@@ -560,47 +403,12 @@ html.dark .profile-cover {
 
 @media (max-width: 639px) {
   .post-card {
-    padding: 16px;
-    border-radius: 18px;
-  }
-
-  .home-welcome {
-    padding: 20px;
-  }
-
-  .community-cover {
-    min-height: 108px;
-    padding: 16px;
-  }
-
-  .profile-cover {
-    min-height: 120px;
-  }
-
-  .auth-card {
-    padding: 22px;
-  }
-
-  .community-cover-orbit,
-  .profile-cover-orbit {
-    right: 2%;
-    bottom: -78px;
-  }
-
-  .profile-metrics > div {
-    padding-left: 10px;
+    padding: 14px;
   }
 
   .sidebar {
     top: 0;
     height: 100dvh;
-  }
-
-  .post-action-link,
-  .post-save-button,
-  .post-downvote-button {
-    padding-right: 8px;
-    padding-left: 8px;
   }
 }
 

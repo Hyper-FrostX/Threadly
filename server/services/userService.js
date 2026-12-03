@@ -1,74 +1,78 @@
-import { followsRepository, usersRepository } from '../repositories/platformRepository.js'
+import { Follow, User } from '../models/index.js'
+import { ensureOnce, identifier, publicId, requireRecord, sameId } from '../utils/records.js'
+import { escapeRegex, selectFields } from '../utils/input.js'
 import { httpError } from '../utils/httpError.js'
-import { createNotification } from './notificationService.js'
+import { pageInfo } from '../utils/pagination.js'
+import { notify } from './notificationService.js'
 
-export function publicUser(user, viewerId) {
+export function publicUser(user) {
   if (!user) return null
-  const { passwordHash, email, preferences, ...profile } = user
-  const following = followsRepository.listForUser(user.id)
-  return {
-    ...profile,
-    followingCount: following.length,
-    followersCount: followsRepository.countByFollowed(user.id),
-    ...(viewerId ? { isFollowing: following.includes(viewerId) } : {}),
+  const { username, displayName, bio, avatar, coverUrl, karma, location, createdAt } = user
+  return { id: publicId(user), username, displayName, bio, avatar, avatarUrl: avatar, coverUrl, karma, location, createdAt, joinedAt: createdAt }
+}
+
+export function findUser(id) {
+  return requireRecord(User.findOne(identifier(id, 'username')), 'USER_NOT_FOUND', 'User not found.')
+}
+
+export async function searchUsers(query, limit = 12, includeDisplayName = false) {
+  const prefix = new RegExp('^' + escapeRegex(query.toLowerCase()))
+  const matches = await User.find(query ? { username: prefix } : {}).sort({ username: 1 }).limit(limit).lean()
+  if (!includeDisplayName || matches.length >= limit) return matches
+  const displayNames = await User.find({ $text: { $search: query }, _id: { $nin: matches.map((match) => match._id) } })
+    .limit(limit - matches.length).lean()
+  return [...matches, ...displayNames]
+}
+
+export async function getUserProfile(id, viewer) {
+  const user = await findUser(id)
+  const [followerCount, followingCount, followed] = await Promise.all([
+    Follow.countDocuments({ targetId: user._id }), Follow.countDocuments({ userId: user._id }),
+    viewer ? Follow.exists({ userId: viewer, targetId: user._id }) : null,
+  ])
+  return { ...publicUser(user), followerCount, followingCount, followed: Boolean(followed) }
+}
+
+export async function updateProfile(id, input) {
+  const fields = selectFields(input || {}, [['displayName', 'Display name', 1, 80], ['bio', 'Bio', 0, 280], ['location', 'Location', 0, 80]])
+  const avatar = input?.avatar === undefined ? input?.avatarUrl : input.avatar
+  if (avatar !== undefined) fields.avatar = optionalProfileImage(avatar, 'profile picture')
+  if (input?.coverUrl !== undefined) fields.coverUrl = optionalProfileImage(input.coverUrl, 'cover image')
+  if (!Object.keys(fields).length) throw httpError(400, 'VALIDATION_ERROR', 'Provide a profile field to update.')
+  const user = await User.findByIdAndUpdate(id, fields, { returnDocument: 'after', runValidators: true })
+  return publicUser(user)
+}
+
+function optionalProfileImage(value, label) {
+  if (typeof value === 'string' && !value.trim()) return null
+  const invalid = () => httpError(400, 'VALIDATION_ERROR', 'Enter a valid HTTPS ' + label + ' URL.')
+  if (typeof value !== 'string') throw invalid()
+  let url
+  try { url = new URL(value.trim()) } catch { throw invalid() }
+  if (url.protocol !== 'https:' || url.username || url.password || url.href.length > 2048) throw invalid()
+  return url.href
+}
+
+export async function connections(id, page, direction) {
+  const user = await findUser(id)
+  const [key, other] = direction === 'followers' ? ['targetId', 'userId'] : ['userId', 'targetId']
+  const filter = { [key]: user._id }
+  const [rows, total] = await Promise.all([
+    Follow.find(filter).sort({ createdAt: -1, _id: -1 }).skip(page.skip).limit(page.limit).populate(other).lean(),
+    Follow.countDocuments(filter),
+  ])
+  return { data: rows.map((row) => publicUser(row[other])).filter(Boolean), meta: pageInfo(page, total) }
+}
+
+export async function setFollow(userId, target, following) {
+  const user = await findUser(target)
+  if (sameId(user._id, userId)) throw httpError(400, 'CANNOT_FOLLOW_SELF', 'You cannot follow your own profile.')
+  const match = { userId, targetId: user._id }
+  if (!following) await Follow.deleteOne(match)
+  else {
+    await ensureOnce(Follow, match)
+    const actor = await User.findById(userId).lean()
+    await notify({ userId: user._id, actorId: userId, type: 'follow', key: 'follow:' + userId, title: '@' + actor.username + ' followed you' })
   }
-}
-
-export function listUsers(viewerId) {
-  return usersRepository.list().map((user) => publicUser(user, viewerId))
-}
-
-export function findUser(userId) {
-  const user = usersRepository.find(userId)
-  if (!user) throw httpError(404, 'USER_NOT_FOUND', 'User not found.')
-  return user
-}
-
-export function getUserProfile(userId, viewerId) {
-  return publicUser(findUser(userId), viewerId)
-}
-
-export function updateProfile(userId, updates) {
-  findUser(userId)
-  const normalized = {}
-  for (const field of ['displayName', 'bio', 'location', 'avatarUrl', 'coverUrl']) {
-    if (updates[field] !== undefined) normalized[field] = updates[field].trim()
-  }
-  return publicUser(usersRepository.update(userId, normalized))
-}
-
-export function followUser(followerId, followedId) {
-  if (followerId === followedId) {
-    throw httpError(400, 'INVALID_FOLLOW', 'You cannot follow yourself.')
-  }
-  const followed = findUser(followedId)
-  findUser(followerId)
-  followsRepository.add(followerId, followed.id)
-  const follower = usersRepository.find(followerId)
-  if (follower.id !== followed.id) {
-    createNotification({
-      userId: followed.id,
-      type: 'follow',
-      title: `${follower.displayName} started following you`,
-      targetUrl: `/profile/${follower.username}`,
-    })
-  }
-  return publicUser(follower)
-}
-
-export function unfollowUser(followerId, followedId) {
-  findUser(followerId)
-  const followed = findUser(followedId)
-  followsRepository.remove(followerId, followed.id)
-  return publicUser(usersRepository.find(followerId))
-}
-
-export function getFollowers(userId) {
-  findUser(userId)
-  return followsRepository.listFollowers(userId).map((id) => publicUser(findUser(id)))
-}
-
-export function getFollowing(userId) {
-  findUser(userId)
-  return followsRepository.listForUser(userId).map((id) => publicUser(findUser(id)))
+  return getUserProfile(target, userId)
 }

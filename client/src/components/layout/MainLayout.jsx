@@ -1,23 +1,22 @@
 import { Outlet } from 'react-router-dom'
 import { NavLink } from 'react-router-dom'
 import { useState } from 'react'
-import { Bookmark, Compass, Home, Sparkles, Users } from 'lucide-react'
 import CreateCommunityModal from '../common/CreateCommunityModal.jsx'
 import EditPostModal from '../common/EditPostModal.jsx'
 import CreatePostModal from '../common/CreatePostModal.jsx'
+import AuthModal from '../common/AuthModal.jsx'
 import Header from './Header.jsx'
 import RightSidebar from './RightSidebar.jsx'
 import Sidebar from './Sidebar.jsx'
-import { useThreadly } from '../../context/ThreadlyContext.jsx'
+import { useThreadly } from '../../context/threadly.js'
 
 export default function MainLayout() {
   const {
     createPostOpen,
     createCommunityOpen,
-    editingPostId,
-    directoryStatus,
-    directoryError,
-    reloadDirectory,
+    editingPost,
+    authOpen,
+    unread,
     notice,
     dismissNotice,
   } = useThreadly()
@@ -26,12 +25,6 @@ export default function MainLayout() {
   return (
     <div className="min-h-screen bg-background text-ink">
       <Header onMenuClick={() => setSidebarOpen((open) => !open)} />
-      {directoryStatus === 'error' ? (
-        <div className="mx-auto mt-3 flex max-w-[1440px] items-center justify-between gap-3 px-4 text-sm text-red-700 sm:px-6 lg:px-8" role="alert">
-          <span>{directoryError?.message || 'Changes could not be saved to browser storage and may not persist after refresh.'}</span>
-          <button type="button" className="button-secondary shrink-0" onClick={reloadDirectory}>Retry</button>
-        </div>
-      ) : null}
       {notice ? (
         <div className={`mx-auto mt-3 flex max-w-[1440px] items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm sm:px-6 lg:px-8 ${notice.type === 'error' ? 'border-red-200 bg-red-50 text-red-800' : 'border-emerald-200 bg-emerald-50 text-emerald-800'}`} role="status">
           <span>{notice.message}</span>
@@ -53,23 +46,17 @@ export default function MainLayout() {
         </main>
         <RightSidebar />
       </div>
-      <nav className="mobile-nav fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-line bg-surface/95 px-2 py-2 backdrop-blur lg:hidden" aria-label="Primary navigation">
-        {[
-          ['/', 'Home', Home],
-          ['/popular', 'Popular', Sparkles],
-          ['/explore', 'Explore', Compass],
-          ['/communities', 'Spaces', Users],
-          ['/saved', 'Saved', Bookmark],
-        ].map(([to, label, Icon]) => (
+      <nav className="mobile-nav fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-line bg-surface/95 px-2 py-2 backdrop-blur lg:hidden">
+        {[['/', 'Home'], ['/popular', 'Popular'], ['/explore', 'Explore'], ['/communities', 'Spaces'], ['/messages', 'Messages']].map(([to, label]) => (
           <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => `mobile-nav-link ${isActive ? 'mobile-nav-active' : ''}`}>
-            <Icon size={16} aria-hidden="true" />
-            <span>{label}</span>
+            {label}{to === '/messages' && unread.messages ? <span className="ml-1 rounded-full bg-primary px-1 text-[9px] text-white">{Math.min(unread.messages, 99)}</span> : null}
           </NavLink>
         ))}
       </nav>
       {createPostOpen ? <CreatePostModal /> : null}
       {createCommunityOpen ? <CreateCommunityModal /> : null}
-      {editingPostId ? <EditPostModal key={editingPostId} /> : null}
+      {editingPost ? <EditPostModal key={editingPost.id} /> : null}
+      {authOpen ? <AuthModal /> : null}
     </div>
   )
 }

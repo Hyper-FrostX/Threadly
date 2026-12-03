@@ -1,27 +1,25 @@
-import { httpError } from '../utils/httpError.js'
-import { verifyToken } from '../services/authService.js'
+import { authenticate, cookieToken } from '../services/sessionService.js'
 
-export function optionalAuth(req, _res, next) {
-  const authorization = req.get('authorization') || ''
-  if (!authorization) return next()
-  const match = /^Bearer\s+([^\s]+)$/i.exec(authorization)
-  if (!match) return next(httpError(401, 'INVALID_TOKEN', 'The session token is invalid.'))
-  try {
-    req.auth = verifyToken(match[1])
-    return next()
-  } catch (error) {
-    return next(error)
-  }
+function requestToken(req) {
+  const authorization = req.get('Authorization')
+  return authorization ? /^Bearer ([^\s]+)$/i.exec(authorization)?.[1] : cookieToken(req.headers.cookie)
 }
 
-export function requireAuth(req, _res, next) {
-  const authorization = req.get('authorization') || ''
-  const match = /^Bearer\s+([^\s]+)$/i.exec(authorization)
-  if (!match) return next(httpError(401, 'AUTH_REQUIRED', 'Sign in to perform this action.'))
-  try {
-    req.auth = verifyToken(match[1])
-    return next()
-  } catch (error) {
-    return next(error)
+export async function requireAuth(req, res, next) {
+  req.auth = await authenticate(requestToken(req))
+  res.set('Cache-Control', 'no-store')
+  next()
+}
+
+export async function optionalAuth(req, res, next) {
+  const token = requestToken(req)
+  if (token) {
+    res.set('Cache-Control', 'no-store')
+    try {
+      req.auth = await authenticate(token)
+    } catch (error) {
+      if (error.status !== 401) throw error
+    }
   }
+  next()
 }

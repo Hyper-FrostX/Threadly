@@ -1,22 +1,22 @@
 import { Router } from 'express'
-import * as commentController from '../controllers/commentController.js'
-import * as postController from '../controllers/postController.js'
+import * as comments from '../controllers/commentController.js'
+import * as posts from '../controllers/postController.js'
 import { optionalAuth, requireAuth } from '../middleware/authorization.js'
-import { validateBody, validators } from '../middleware/validate.js'
-import { asyncHandler } from '../utils/asyncHandler.js'
+import { limitRequests } from '../middleware/rateLimit.js'
+import { serveImage, uploadImage } from '../services/uploadService.js'
 
 const router = Router()
-
-router.use(optionalAuth)
-router.get('/saved', requireAuth, asyncHandler(postController.listSavedPosts))
-router.get('/', asyncHandler(postController.listPosts))
-router.post('/', validateBody(validators.post), requireAuth, asyncHandler(postController.createPost))
-router.get('/:postId/comments', asyncHandler(commentController.listComments))
-router.post('/:postId/comments', validateBody(validators.comment), requireAuth, asyncHandler(commentController.createComment))
-router.post('/:postId/vote', validateBody(validators.vote), requireAuth, asyncHandler(postController.votePost))
-router.post('/:postId/bookmark', requireAuth, asyncHandler(postController.toggleBookmark))
-router.get('/:postId', asyncHandler(postController.getPost))
-router.put('/:postId', validateBody(validators.postUpdate), requireAuth, asyncHandler(postController.updatePost))
-router.delete('/:postId', requireAuth, asyncHandler(postController.deletePost))
-
+const uploadLimit = limitRequests(45, 10 * 60_000, (req) => String(req.auth.userId))
+router.get('/', optionalAuth, posts.listPosts)
+router.post('/', requireAuth, uploadLimit, uploadImage, posts.createPost)
+router.get('/saved', requireAuth, posts.listSaved)
+router.get('/images/:name', serveImage)
+router.get('/:postId/comments', optionalAuth, comments.listComments)
+router.post('/:postId/comments', requireAuth, comments.createComment)
+router.post('/:postId/vote', requireAuth, posts.votePost)
+router.post('/:postId/bookmark', requireAuth, posts.bookmark)
+router.put('/:postId/bookmark', requireAuth, posts.bookmark)
+router.get('/:postId', optionalAuth, posts.getPost)
+router.put('/:postId', requireAuth, uploadLimit, uploadImage, posts.updatePost)
+router.delete('/:postId', requireAuth, posts.deletePost)
 export default router

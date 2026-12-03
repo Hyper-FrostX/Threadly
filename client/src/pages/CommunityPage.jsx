@@ -1,45 +1,79 @@
 import { ArrowLeft, Check, Plus, Users } from 'lucide-react'
+import { useCallback, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import CreateCommunityModal from '../components/common/CreateCommunityModal.jsx'
 import PostFeed from '../components/posts/PostFeed.jsx'
-import { useThreadly } from '../context/ThreadlyContext.jsx'
+import { useThreadly } from '../context/threadly.js'
+import { useApiResource } from '../hooks/useApiResource.js'
+import { getCommunity, getMembers } from '../services/communityService.js'
 
 export default function CommunityPage() {
   const { communityName } = useParams()
-  const { communities, toggleJoin, setCreatePostOpen } = useThreadly()
-  const community = communities.find((item) => item.name === communityName)
+  const { currentUser } = useThreadly()
+  return <Community key={communityName + ':' + currentUser?.id} name={communityName} />
+}
 
-  if (!community) {
-    return <section className="empty-state"><h1 className="text-xl font-bold">Community not found</h1><p className="mt-2">{communityName} is not available yet.</p><Link className="mt-4 inline-block font-semibold text-primary" to="/explore">Explore communities</Link></section>
-  }
+function Community({ name }) {
+  const { toggleJoin, showComposer, communityChanges, sessionLoading } = useThreadly()
+  const fetchSpace = useCallback(() => getCommunity(name), [name])
+  const { data, error, retry } = useApiResource(fetchSpace)
+  const [showMembers, setShowMembers] = useState(false)
+  const [edit, setEdit] = useState(false)
+  const [pending, setPending] = useState(false)
+  if (error) return <section className="empty-state" role="alert"><h1 className="text-xl font-bold">{error.message}</h1>
+    {error.status === 404 ? <Link className="mt-4 inline-block font-semibold text-primary" to="/communities">Explore Spaces</Link>
+      : <button className="button-secondary mx-auto mt-3" type="button" onClick={retry}>Retry</button>}
+  </section>
+  if (!data) return <div className="empty-state" role="status">Loading Space…</div>
+  const community = communityChanges[data.id] || data
 
   return (
     <div className="space-y-5">
-      <Link to="/communities" className="inline-flex items-center gap-1 text-xs font-semibold text-muted hover:text-primary"><ArrowLeft size={15} /> Communities</Link>
-      <section className="community-page-card">
-        <div className="community-cover" style={{ background: `linear-gradient(115deg, ${community.color}48, ${community.color}14 65%, var(--color-surface))` }}>
-          <span className="community-cover-label">A space for shared interests</span>
-          <span className="community-cover-orbit" aria-hidden="true">{community.title.charAt(0).toUpperCase()}</span>
-        </div>
-        <div className="px-5 pb-5 sm:px-7">
-          <div className="relative z-10 flex flex-wrap items-end justify-between gap-3">
-            <span className="community-dot -mt-8 h-16 w-16 rounded-[20px] border-4 border-surface text-xl" style={{ backgroundColor: community.color }}>{community.title.charAt(0).toUpperCase()}</span>
-            <div className="flex flex-wrap gap-2">
-              <button type="button" className="button-secondary h-10 px-3 text-xs" onClick={() => setCreatePostOpen(true)}>Start a discussion</button>
-              <button type="button" onClick={() => toggleJoin(community)} className={community.joined ? 'button-secondary h-10 px-3 text-xs' : 'button-primary h-10 px-3 text-xs'}>
-                {community.joined ? <><Check size={14} /> Joined</> : <><Plus size={14} /> Join this space</>}
-              </button>
+      <Link to="/communities" className="inline-flex items-center gap-1 text-xs font-semibold text-muted hover:text-primary"><ArrowLeft size={15} /> Spaces</Link>
+      <section className="overflow-hidden rounded-2xl border border-line bg-surface shadow-sm shadow-ink/[0.025]">
+        <div className="h-24" style={{ background: 'linear-gradient(110deg, ' + community.color + '38, ' + community.color + '10)' }} />
+        <div className="px-5 pb-5">
+          <div className="flex items-end justify-between gap-3">
+            <span className="community-dot -mt-7 h-14 w-14 rounded-2xl border-4 border-surface text-xl" style={{ backgroundColor: community.color }}>{community.title.charAt(0).toUpperCase()}</span>
+            <div className="flex flex-wrap justify-end gap-2">
+              <button type="button" className="button-secondary h-9 px-3 text-xs" disabled={sessionLoading} onClick={() => showComposer(community)}>Create post</button>
+              {community.isOwner ? <button type="button" className="button-secondary h-9 px-3 text-xs" onClick={() => setEdit(true)}>Edit Space</button>
+                : <button type="button" disabled={pending || sessionLoading} onClick={async () => { setPending(true); await toggleJoin(community); setPending(false) }}
+                  className={community.joined ? 'button-secondary h-9 px-3 text-xs' : 'button-primary h-9 px-3 text-xs'}>
+                  {community.joined ? <><Check size={14} /> Leave</> : <><Plus size={14} /> Join</>}
+                </button>}
             </div>
           </div>
-          <p className="mt-4 text-xs font-bold uppercase tracking-[0.12em] text-primary">{community.name}</p>
-          <h1 className="mt-1 text-2xl font-extrabold tracking-[-0.04em]">{community.title}</h1>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-muted">{community.about || community.description}</p>
-          <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-line pt-4 text-xs text-muted">
-            <span className="inline-flex items-center gap-1.5"><Users size={14} /> {community.members.toLocaleString()} members</span>
-            <span>{community.joined ? 'You are part of this space' : 'Open to curious minds'}</span>
-          </div>
+          <h1 className="mt-3 text-xl font-extrabold">t/{community.name}</h1>
+          <p className="text-sm font-semibold text-muted">{community.title}</p>
+          <p className="mt-2 wrap-anywhere text-sm leading-6 text-muted">{community.description}</p>
+          {community.about ? <p className="mt-1 wrap-anywhere text-sm leading-6 text-muted">{community.about}</p> : null}
+          <button type="button" className="mt-4 inline-flex items-center gap-1.5 text-xs text-muted hover:text-primary" aria-expanded={showMembers} onClick={() => setShowMembers(!showMembers)}>
+            <Users size={14} /> {community.members.toLocaleString()} {community.members === 1 ? 'member' : 'members'}
+          </button>
+          {showMembers ? <Members key={community.members} spaceId={community.id} owner={community.owner} /> : null}
         </div>
       </section>
-      <PostFeed communityId={community.id || community.name} emptyMessage="No posts in this community yet. Start the conversation." />
+      <PostFeed communityId={community.id} emptyMessage="No posts in this Space yet. Start the conversation." />
+      {edit ? <CreateCommunityModal space={community} onClose={() => setEdit(false)} /> : null}
     </div>
   )
+}
+
+function Members({ spaceId, owner }) {
+  const [page, setPage] = useState(1)
+  const loader = useCallback(() => getMembers(spaceId, page), [spaceId, page])
+  const { data, error, status, retry } = useApiResource(loader)
+  return <div className="mt-3 border-t border-line pt-3 text-sm">
+    {error ? <p role="alert">{error.message} <button className="font-bold text-primary" type="button" onClick={retry}>Retry</button></p> : null}
+    {status === 'loading' ? <p role="status">Loading members…</p> : null}
+    <ul className="space-y-2">{data?.data.map((user) => <li key={user.id}>
+      <Link className="font-semibold hover:text-primary" to={'/profile/' + user.username}>@{user.username}</Link>
+      {user.id === owner?.id ? <span className="ml-2 text-xs text-muted">Owner</span> : null}
+    </li>)}</ul>
+    {page > 1 || data?.meta.hasNextPage ? <div className="mt-2 flex gap-3">
+      <button type="button" className="button-secondary" disabled={page === 1 || status === 'loading'} onClick={() => setPage(page - 1)}>Previous</button>
+      <button type="button" className="button-secondary" disabled={!data?.meta.hasNextPage || status === 'loading'} onClick={() => setPage(page + 1)}>Next</button>
+    </div> : null}
+  </div>
 }

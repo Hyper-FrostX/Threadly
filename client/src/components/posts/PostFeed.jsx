@@ -1,52 +1,26 @@
-import { useMemo, useState } from 'react'
-import { useThreadly } from '../../context/ThreadlyContext.jsx'
-import { FEED_PAGE_SIZE, FEED_SORTS } from '../../utils/constants.js'
-import { sortPosts } from '../../utils/formatTime.js'
+import { usePostListing } from '../../hooks/usePostListing.js'
+import { FEED_SORTS } from '../../utils/constants.js'
 import PostCard from './PostCard.jsx'
 
-export default function PostFeed({
-  initialSort = 'latest',
-  communityId,
-  authorId,
-  posts: postsOverride,
-  showTabs = true,
-  emptyMessage = 'There are no posts here yet.',
-}) {
-  const { posts: demoPosts } = useThreadly()
-  const [sort, setSort] = useState(initialSort)
-  const [visibleCount, setVisibleCount] = useState(FEED_PAGE_SIZE)
-  const sortedPosts = useMemo(() => {
-    const filtered = (postsOverride || demoPosts).filter((post) =>
-      (!communityId || post.communityId === communityId || post.community === communityId) &&
-      (!authorId || post.authorId === authorId || post.author === authorId),
-    )
-    return sortPosts(filtered, sort)
-  }, [authorId, communityId, demoPosts, postsOverride, sort])
-
-  function changeSort(nextSort) {
-    setSort(nextSort)
-    setVisibleCount(FEED_PAGE_SIZE)
-  }
-
+export default function PostFeed({ initialSort, communityId, authorId, saved, showTabs = true, emptyMessage = 'There are no posts here yet.' }) {
+  const listing = usePostListing({ initialSort, communityId, authorId, saved })
   return (
     <section>
       {showTabs ? (
-        <div className="feed-tabs" role="tablist" aria-label="Sort posts">
+        <div className="feed-tabs" aria-label="Sort posts">
           {FEED_SORTS.map((item) => (
-            <button type="button" key={item.id} role="tab" aria-selected={sort === item.id} onClick={() => changeSort(item.id)} className={`feed-tab ${sort === item.id ? 'feed-tab-active' : ''}`}>
-              {item.label}
-            </button>
+            <button type="button" key={item.id} aria-pressed={listing.selectedSort === item.id} onClick={() => listing.changeSort(item.id)}
+              className={'feed-tab ' + (listing.selectedSort === item.id ? 'feed-tab-active' : '')}>{item.label}</button>
           ))}
         </div>
       ) : null}
-      {sortedPosts.length ? (
-        <>
-          <div className="space-y-3">{sortedPosts.slice(0, visibleCount).map((post) => <PostCard key={post.id} post={post} />)}</div>
-          {visibleCount < sortedPosts.length ? (
-            <button type="button" className="button-secondary mt-4 w-full" onClick={() => setVisibleCount((count) => count + FEED_PAGE_SIZE)}>Load more posts</button>
-          ) : null}
-        </>
-      ) : <div className="empty-state">{emptyMessage}</div>}
+      <div className="space-y-3">{listing.posts.map((post) => <PostCard key={post.id} post={post} />)}</div>
+      {listing.status === 'loading' ? <div className="empty-state mt-3" role="status">Loading posts…</div> : null}
+      {listing.error ? <div className="empty-state mt-3" role="alert">{listing.error.message}
+        <button type="button" className="button-secondary mx-auto mt-3" onClick={listing.retry}>Retry</button>
+      </div> : null}
+      {listing.status === 'success' && !listing.posts.length ? <div className="empty-state">{emptyMessage}</div> : null}
+      {listing.canLoadMore && listing.status === 'success' ? <button type="button" className="button-secondary mt-4 w-full" onClick={listing.loadMore}>Load more posts</button> : null}
     </section>
   )
 }

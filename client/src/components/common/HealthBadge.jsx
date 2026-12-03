@@ -20,7 +20,7 @@ export default function HealthBadge() {
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${styles[status]}`}
-      title={error || data?.service || 'Threadly API'}
+      title={error || data?.service || 'SocialEcho API'}
     >
       <Activity size={12} />
       {label}

@@ -1,41 +1,42 @@
-import * as userService from '../services/userService.js'
+import * as users from '../services/userService.js'
 import { listPosts } from '../services/postService.js'
-import { parsePostListQuery } from '../utils/pagination.js'
+import { parsePage, parsePostListQuery } from '../utils/pagination.js'
+import { textField } from '../utils/input.js'
 import { sendData } from '../utils/response.js'
 
-export function listUsers(req, res) {
-  return sendData(res, userService.listUsers(req.auth?.userId))
+export async function listUsers(req, res) {
+  const query = textField(req.query.q ?? '', 'Search', 0, 80).replace(/^@/, '')
+  return sendData(res, (await users.searchUsers(query)).map(users.publicUser))
 }
 
-export function getUser(req, res) {
-  return sendData(res, userService.getUserProfile(req.params.userId, req.auth?.userId))
+export async function getUser(req, res) {
+  return sendData(res, await users.getUserProfile(req.params.userId, req.auth?.userId))
 }
 
-export function updateProfile(req, res) {
-  return sendData(res, userService.updateProfile(req.auth.userId, req.body))
+export async function updateProfile(req, res) {
+  return sendData(res, await users.updateProfile(req.auth.userId, req.body))
 }
 
-export function getUserPosts(req, res) {
-  const result = listPosts({
-    ...parsePostListQuery(req.query),
-    authorId: userService.findUser(req.params.userId).id,
-    userId: req.auth?.userId,
-  })
+export async function getUserPosts(req, res) {
+  const user = await users.findUser(req.params.userId)
+  const result = await listPosts({ ...parsePostListQuery(req.query), authorId: user._id }, req.auth?.userId)
   return sendData(res, result.posts, 200, result.pagination)
 }
 
-export function followUser(req, res) {
-  return sendData(res, userService.followUser(req.auth.userId, req.params.userId))
+export async function followUser(req, res) {
+  return sendData(res, await users.setFollow(req.auth.userId, req.params.userId, true))
 }
 
-export function unfollowUser(req, res) {
-  return sendData(res, userService.unfollowUser(req.auth.userId, req.params.userId))
+export async function unfollowUser(req, res) {
+  return sendData(res, await users.setFollow(req.auth.userId, req.params.userId, false))
 }
 
-export function getFollowers(req, res) {
-  return sendData(res, userService.getFollowers(req.params.userId))
+export async function followers(req, res) {
+  const { data, meta } = await users.connections(req.params.userId, parsePage(req.query), 'followers')
+  return sendData(res, data, 200, meta)
 }
 
-export function getFollowing(req, res) {
-  return sendData(res, userService.getFollowing(req.params.userId))
+export async function following(req, res) {
+  const { data, meta } = await users.connections(req.params.userId, parsePage(req.query), 'following')
+  return sendData(res, data, 200, meta)
 }

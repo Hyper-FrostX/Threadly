@@ -15,11 +15,7 @@ export default function Logo({ compact = false, hideTagline = false, onClick }) 
       {compact ? null : (
         <span className="text-[17px]">
           {APP_NAME}
-          {hideTagline ? null : (
-            <span className="block text-[11px] font-medium tracking-normal text-muted">
-              Good things, together
-            </span>
-          )}
+          {!hideTagline ? <span className="block text-[11px] font-medium tracking-normal text-muted">Good things, together</span> : null}
         </span>
       )}
     </Link>

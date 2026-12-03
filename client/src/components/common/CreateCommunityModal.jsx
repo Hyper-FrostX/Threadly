@@ -1,58 +1,55 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useThreadly } from '../../context/ThreadlyContext.jsx'
+import { useThreadly } from '../../context/threadly.js'
+import { createCommunity, editCommunity } from '../../services/communityService.js'
 import Modal from './Modal.jsx'
 
-export default function CreateCommunityModal() {
-  const { communities, createCommunity, setCreateCommunityOpen } = useThreadly()
-  const [name, setName] = useState('')
-  const [title, setTitle] = useState('')
-  const [description, setDescription] = useState('')
+export default function CreateCommunityModal({ space, onClose }) {
+  const { closeCommunityForm, changeCommunity, reloadDirectory } = useThreadly()
+  const close = onClose || closeCommunityForm
+  const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const navigate = useNavigate()
 
   async function submit(event) {
     event.preventDefault()
-    const slug = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '')
-    if (communities.some((community) => community.name === slug)) {
-      setError('That community name is already taken.')
-      return
-    }
-    if (slug.length < 3 || title.trim().length < 3 || description.trim().length < 10) {
-      setError('Use a name with at least 3 letters, a title, and a description of at least 10 characters.')
-      return
-    }
+    if (pending) return
+    const fields = Object.fromEntries(new FormData(event.currentTarget))
+    setError('')
+    setPending(true)
     try {
-      const community = await createCommunity({ name: slug, title, description })
-      if (!community) return
-      setCreateCommunityOpen(false)
-      navigate(`/c/${community.name}`)
+      const updated = space ? await editCommunity(space.id, fields) : await createCommunity(fields)
+      changeCommunity(updated)
+      reloadDirectory()
+      close()
+      if (!space) navigate('/c/' + updated.name)
     } catch (requestError) {
-      setError(requestError.message || 'The space could not be created.')
+      setError(requestError.message)
+    } finally {
+      setPending(false)
     }
   }
 
   return (
-    <Modal title="Create a community" onClose={() => setCreateCommunityOpen(false)}>
+    <Modal title={space ? 'Edit Space' : 'Create a Space'} onClose={() => !pending && close()}>
       <form className="space-y-4" onSubmit={submit}>
-        <label className="form-label">
-          Community name
+        {!space ? <label className="form-label">Space name
           <span className="relative block">
-            <input className="form-control" value={name} onChange={(event) => setName(event.target.value)} maxLength={32} placeholder="yourcommunity" required />
+            <span className="absolute left-3 top-2.5 text-sm text-muted">t/</span>
+            <input name="name" className="form-control pl-8" pattern="[A-Za-z0-9_]{3,32}" maxLength={32} placeholder="yourspace" required />
           </span>
+        </label> : null}
+        <label className="form-label">Display name
+          <input name="title" className="form-control" defaultValue={space?.title} minLength={3} maxLength={80} required />
         </label>
-        <label className="form-label">
-          Display name
-          <input className="form-control" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={60} placeholder="A welcoming name" required />
+        <label className="form-label">Description
+          <textarea name="description" className="form-control min-h-24 resize-y" defaultValue={space?.description} minLength={10} maxLength={280} required />
         </label>
-        <label className="form-label">
-          Description
-          <textarea className="form-control min-h-24 resize-y" value={description} onChange={(event) => setDescription(event.target.value)} maxLength={280} placeholder="What brings this community together?" required />
-        </label>
-        {error ? <p className="text-sm text-red-600" role="alert">{error}</p> : null}
-        <div className="flex justify-end gap-2 pt-1">
-          <button type="button" className="button-secondary" onClick={() => setCreateCommunityOpen(false)}>Cancel</button>
-          <button type="submit" className="button-primary">Create community</button>
+        {space ? <label className="form-label">About<textarea name="about" className="form-control min-h-20" defaultValue={space.about} maxLength={1000} /></label> : null}
+        {error ? <p className="text-sm text-red-600 dark:text-red-400" role="alert">{error}</p> : null}
+        <div className="flex justify-end gap-2">
+          <button type="button" className="button-secondary" disabled={pending} onClick={close}>Cancel</button>
+          <button type="submit" className="button-primary" disabled={pending}>{pending ? 'Saving…' : space ? 'Save changes' : 'Create Space'}</button>
         </div>
       </form>
     </Modal>

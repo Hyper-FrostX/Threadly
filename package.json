@@ -2,11 +2,15 @@
   "name": "threadly",
   "version": "1.0.0",
   "private": true,
-  "description": "Threadly — a Reddit-inspired social networking platform",
+  "description": "SocialEcho social networking platform",
   "scripts": {
     "dev:client": "npm run dev --prefix client",
     "dev:server": "npm run dev --prefix server",
     "build": "npm run build --prefix client",
-    "start": "npm run start --prefix server"
+    "start": "npm run start --prefix server",
+    "test": "npm test --prefix server",
+    "test:mongodb": "npm run test:mongodb --prefix server",
+    "test:browser": "npm test --prefix client",
+    "lint": "npm run lint --prefix client"
   }
 }

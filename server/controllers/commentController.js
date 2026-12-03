@@ -1,36 +1,25 @@
-import * as postService from '../services/postService.js'
+import * as comments from '../services/commentService.js'
+import { parsePage } from '../utils/pagination.js'
 import { sendData } from '../utils/response.js'
 
-export function listComments(req, res) {
-  return sendData(res, postService.getPostComments(req.params.postId, req.auth?.userId))
+export async function listComments(req, res) {
+  const { data, meta } = await comments.listComments(req.params.postId, parsePage(req.query), req.auth?.userId)
+  return sendData(res, data, 200, meta)
 }
-
-export function createComment(req, res) {
-  return sendData(
-    res,
-    postService.createComment(req.params.postId, req.body.body, req.auth.userId),
-    201,
-  )
+export async function createComment(req, res) {
+  return sendData(res, await comments.createComment(req.params.postId, req.body?.body, req.auth.userId), 201)
 }
-
-export function createReply(req, res) {
-  const parent = postService.findComment(req.params.commentId)
-  return sendData(
-    res,
-    postService.createComment(parent.postId, req.body.body, req.auth.userId, parent.id),
-    201,
-  )
+export async function createReply(req, res) {
+  return sendData(res, await comments.reply(req.params.commentId, req.body?.body, req.auth.userId), 201)
 }
-
-export function deleteComment(req, res) {
-  postService.deleteComment(req.params.commentId, req.auth.userId)
+export async function editComment(req, res) {
+  return sendData(res, await comments.changeComment(req.params.commentId, req.auth.userId, false, req.body?.body))
+}
+export async function deleteComment(req, res) {
+  await comments.changeComment(req.params.commentId, req.auth.userId, true)
   return res.status(204).end()
 }
 
-export function updateComment(req, res) {
-  return sendData(res, postService.updateComment(req.params.commentId, req.body.body, req.auth.userId))
-}
-
-export function voteComment(req, res) {
-  return sendData(res, postService.voteComment(req.params.commentId, req.auth.userId, req.body.value))
+export async function voteComment(req, res) {
+  return sendData(res, await comments.setCommentVote(req.params.commentId, req.auth.userId, req.body?.value))
 }

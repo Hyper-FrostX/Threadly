@@ -1,14 +1,11 @@
 import { Router } from 'express'
-import * as authController from '../controllers/authController.js'
-import { requireAuth } from '../middleware/authorization.js'
-import { validateBody, validators } from '../middleware/validate.js'
-import { asyncHandler } from '../utils/asyncHandler.js'
+import * as auth from '../controllers/authController.js'
+import { optionalAuth, requireAuth } from '../middleware/authorization.js'
+import { limitRequests } from '../middleware/rateLimit.js'
 
 const router = Router()
-
-router.post('/register', validateBody(validators.registration), asyncHandler(authController.register))
-router.post('/login', validateBody(validators.login), asyncHandler(authController.login))
-router.get('/me', requireAuth, asyncHandler(authController.me))
-router.post('/logout', requireAuth, asyncHandler(authController.logout))
-
+router.post('/register', limitRequests(12, 15 * 60_000), auth.register)
+router.post('/login', limitRequests(30, 15 * 60_000), auth.login)
+router.get('/me', requireAuth, auth.me)
+router.post('/logout', optionalAuth, auth.logout)
 export default router

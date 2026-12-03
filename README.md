@@ -1,152 +1,152 @@
-# Threadly
+# SocialEcho
 
-Threadly is a community-based social networking website inspired by the idea of topic-focused discussion spaces. It brings posts, conversations, and community discovery together in one responsive interface.
+SocialEcho is an MCA minor project for topic-based communities and one-to-one conversations. Members create Spaces, publish posts with optional images, discuss ideas, and discover people and topics through search.
 
-## Project Overview
+## Features
 
-The project separates a React/Vite client from an Express REST API. The API stores accounts and social records in a local SQLite database. MongoDB and Mongoose are intentionally deferred. The client retains an anonymous browser-local demo mode and uses the API for signed-in accounts.
+- Registration, sign-in by email or username, and sign-out with bcrypt password hashes and revocable JWT sessions
+- Public profiles, editable profile and cover images, follower lists, latest and ranked feeds, and private bookmarks
+- Space creation, membership and member lists, owner editing, and owner moderation
+- Author-controlled posts and comments, post and reply voting, nested replies, validated image uploads, and direct post links
+- Linked hashtags and mentions, username suggestions, and search across people, posts, Spaces, and hashtags
+- Notifications for follows, comments, replies, mentions, and private messages, with persistent read state
+- Private messages with persistent history, typing indicators, presence, unread counts, and read receipts
+- Responsive layouts and the original light and dark themes
 
-## Problem Statement
+## Architecture
 
-General-purpose social feeds can make it difficult to find relevant discussions and build a sense of belonging around shared interests.
+| Layer | Technology |
+| --- | --- |
+| Interface | React, React Router, Vite, Tailwind CSS, and Lucide |
+| HTTP | Express, Axios, Helmet, and express-rate-limit |
+| Persistence | MongoDB Community Server and Mongoose |
+| Authentication | bcryptjs, signed JWTs, and MongoDB sessions |
+| Realtime | Socket.IO and Socket.IO Client |
+| Images | Multer, Sharp, and local storage |
+| Tests | Node test runner and Playwright |
 
-## Proposed Solution
+React uses REST for persistent operations and Socket.IO for live chat and notification events. The API verifies a session against MongoDB before granting protected access. Post images are decoded, re-encoded as WebP, and attached to a MongoDB post record. Uploaded files are read through the API.
 
-Threadly organizes conversations into discoverable communities, with feeds, voting, comments, profiles, and saved posts to help people find and revisit discussions that interest them.
+| Records | MongoDB collections |
+| --- | --- |
+| Accounts and sessions | Users, follows, and expiring JWT sessions |
+| Spaces and posts | Communities, memberships, posts, comments and replies, votes, and bookmarks |
+| Messaging | One conversation per pair of users, plus messages with timestamps and read receipts |
+| Activity | Notifications with recipient ownership and read state |
 
-## Key Features
+Mongoose defines unique indexes for usernames, emails, membership, votes, bookmarks, conversation pairs, and message retry keys. Posts also use indexes for authors, Spaces, feed order, and hashtags. [Collection definitions](server/models/index.js)
 
-| Feature | Status |
-|---|---|
-| Account registration, login, and logout | Implemented with bcrypt password hashes and revocable JWT sessions |
-| SQLite persistence | Implemented for accounts, Spaces, memberships, follows, posts, votes, bookmarks, comments, and notifications |
-| Signed-in post and comment actions | Implemented through the API with ownership checks |
-| Space membership and creation | Implemented through the API for signed-in users |
-| Profile editing | Implemented for display name, bio, and location |
-| Following and follow notifications | Implemented through the API |
-| Anonymous demo interactions | Preserved; stored in browser `localStorage` |
-| Search, popular, and trending feeds | Existing discovery experience preserved; API search and sorting available |
-| Messaging, polls, uploads, moderation, and account preferences | Not implemented yet |
-| Light and dark themes | Implemented; theme preference is stored in the browser |
+    start.ps1 / stop.ps1   Windows launcher and shutdown
+    scripts/               PowerShell process tracking
+    client/src/
+      components/       Shared layout, forms, and post components
+      context/          Account, theme, and live update state
+      pages/            Feed, profile, Spaces, search, messages, and notifications
+      services/         HTTP client and endpoint functions
+    client/test/        Chrome and Chromium browser workflows
+    server/
+      config/           Environment, MongoDB, and CORS
+      routes/           HTTP entry points
+      controllers/      HTTP responses
+      services/         Persistence and application behavior
+      models/           MongoDB schemas and indexes
+      scripts/          SQLite importer and isolated test cleanup
+      verification/     MongoDB process restart verification
+      socket.js         Socket.IO connection and event handlers
+      test/             REST, live chat, persistence, and migration tests
 
-The API database defaults to `server/data/threadly.sqlite` and is excluded from source control. Seed profiles are read-only demo accounts. New registered accounts are persistent and use the REST API for signed-in feed actions.
+## Local setup
 
-## Technology Stack
+Use Node.js 24 LTS, npm, and a running MongoDB Community Server. Install MongoDB using the package for your operating system. For Windows, the MSI installer can register a Windows service. The ZIP distribution can run under your account with a writable data directory. [MongoDB Community installation](https://www.mongodb.com/docs/manual/administration/install-community/) · [Windows ZIP installation](https://www.mongodb.com/docs/v8.0/tutorial/install-mongodb-on-windows-zip/)
 
-| Area | Technologies |
-|---|---|
-| Frontend | React 19, React Router, Vite |
-| Styling and icons | Tailwind CSS v4, Lucide React |
-| API client | Axios |
-| Backend | Node.js, Express 5 |
-| Persistence | Node.js built-in SQLite (`node:sqlite`) |
-| Authentication | bcryptjs password hashes and HMAC-SHA256 signed JWT sessions |
+From the repository root, install dependencies and copy the configuration templates.
 
-## System Architecture
+    npm ci --prefix server
+    npm ci --prefix client
+    Copy-Item server/.env.example server/.env
+    Copy-Item client/.env.example client/.env
+    node -e "console.log(require('node:crypto').randomBytes(48).toString('hex'))"
 
-```mermaid
-flowchart LR
-    Visitor[Visitor] --> Client[React client<br/>Vite]
-    Client --> UIState[Client context]
-    UIState <--> BrowserStorage[Browser localStorage<br/>anonymous demo and theme]
-    Client --> Services[Axios service modules]
-    Services --> API[Express REST API]
-    API --> Routes[Routes and middleware]
-    Routes --> Controllers[Controllers]
-    Controllers --> ServicesLayer[Services]
-    ServicesLayer --> Repository[SQLite repository]
-    Repository --> DB[(server/data/threadly.sqlite)]
-```
+Set JWT_SECRET in server/.env to the generated value.
 
-The anonymous UI remains available as a local demo; registered accounts use protected API operations persisted in SQLite. MongoDB and Mongoose integration remain deferred.
+### Windows launcher
 
-## Project Folder Structure
+    .\start.ps1
 
-```text
-Threadly/
-├── client/
-│   ├── public/
-│   └── src/
-│       ├── components/       # Layout, common, community, and post UI
-│       ├── context/          # App state and theme state
-│       ├── hooks/
-│       ├── pages/            # React Router pages
-│       ├── services/         # Axios API and browser-state services
-│       └── utils/            # Sample content and shared helpers
-├── server/
-│   ├── config/
-│   ├── controllers/
-│   ├── data/                 # Sample seeds and local SQLite database
-│   ├── middleware/
-│   ├── repositories/         # SQLite persistence abstraction
-│   ├── routes/
-│   ├── services/
-│   ├── utils/
-│   ├── app.js
-│   └── index.js
-└── package.json              # Root convenience scripts
-```
+The launcher checks MongoDB connectivity, starts a local instance if needed, starts the API and Vite, and opens the app after both respond. It checks MONGOD_EXE, then PATH and common portable and installed MongoDB locations. Use the launcher with the first CLIENT_URL and VITE_API_URL on the same loopback hostname. Pass -NoBrowser to skip opening a window. Logs and process IDs are stored in the ignored .socialecho-local directory.
 
-## Installation and Setup
+    .\stop.ps1
 
-Install the frontend and backend dependencies from the project root:
+The shutdown script stops the API and Vite processes started by the launcher and requests a clean MongoDB shutdown only for its own MongoDB process. Use .\stop.ps1 -KeepMongoDB to keep the database running. An existing MongoDB service or manually started process can keep serving other projects.
 
-```bash
-npm install --prefix client
-npm install --prefix server
-```
+The app is at [localhost:5173](http://localhost:5173). The API is at [localhost:5000/api](http://localhost:5000/api), and [the health endpoint](http://localhost:5000/api/health) verifies the MongoDB connection. Register an account and create a Space to publish your first post. Use a separate browser profile or private window for a second account when demonstrating live chat.
 
-The server defaults to port `5000`; the Vite client defaults to port `5173`. Copy the optional environment templates to `.env` in their respective folders to customize settings. The server requires Node.js 22.13 or newer for built-in SQLite. In local development a signing secret is generated and persisted in SQLite; production must set a unique `JWT_SECRET` of at least 32 characters.
+### Manual fallback
 
-## Running the Application
+Start an installed MongoDB service or launch the portable executable with a writable data directory. Then run the API and frontend commands from the repository root in separate terminals.
 
-Start each application in a separate terminal from the project root:
+    mongod --dbpath <writable-data-directory> --bind_ip 127.0.0.1 --port 27017
+    npm start
+    npm run dev:client
 
-```bash
-npm run dev:server
-npm run dev:client
-```
+Stop manually started foreground processes with Ctrl+C in their terminals.
 
-The client is available at `http://localhost:5173`, and the API defaults to `http://localhost:5000`. Check `GET http://localhost:5000/api/health` to verify the API.
+| Variable | Purpose | Local default |
+| --- | --- | --- |
+| MONGO_URI | MongoDB connection string and database | mongodb://127.0.0.1:27017/socialecho |
+| JWT_SECRET | Random signing secret, at least 32 bytes | Required |
+| JWT_EXPIRES_IN | JWT and session lifetime | 7d |
+| HOST | API bind address | localhost |
+| PORT | API port | 5000 |
+| NODE_ENV | Set to production for Secure session cookies over HTTPS | development |
+| CLIENT_URL | Comma-separated browser origins allowed by REST and Socket.IO | http://localhost:5173 |
+| UPLOAD_DIR | Writable image storage directory | server/uploads |
+| VITE_API_URL | Client API base URL | http://localhost:5000/api |
+| MONGOD_EXE | Optional absolute path to the Windows MongoDB executable | Detected from the machine |
+| MONGODB_DATA_DIR | Optional data directory for a launcher-managed instance | Local SocialEcho data folder |
+| MONGODB_LOG_PATH | Optional log path for a launcher-managed instance | mongod.log alongside the data directory |
 
-Other root scripts:
+Use the same hostname everywhere during local testing so browser session cookies work. Back up MongoDB and the upload directory together if you need to restore the full app.
 
-```bash
-npm run build       # Build the frontend
-npm start           # Start the API server
-npm run lint --prefix client
-npm test --prefix server
-```
+## SQLite import
 
-## API Overview
+The Threadly checkout and the previous SocialEcho checkout contained no original SQLite file, including the former default server/data/threadly.sqlite path. No original records were migrated. This project uses the current MongoDB database. The importer recognizes the former schema if a genuine database becomes available.
 
-All API routes are mounted under `/api`. Public reads include seeded sample content and account records. Signed-in mutations and account data persist in SQLite.
+Run the importer with the API stopped and MongoDB running. Give it the actual source file and a private backup directory. Start with a dry run, then run the import with the same source.
 
-| Module | Public endpoints | Protected endpoint contracts |
-|---|---|---|
-| Health | `GET /health` | — |
-| Authentication | `POST /auth/register`, `POST /auth/login` | `GET /auth/me`, `POST /auth/logout` |
-| Users | `GET /users`, `GET /users/:userId`, `GET /users/:userId/posts`, followers/following | `PUT /users/profile`, `POST` / `DELETE /users/:userId/follow` |
-| Communities | `GET /communities`, `GET /communities/:communityId` | `POST /communities`, `POST` / `DELETE /communities/:communityId/join` |
-| Posts | `GET /posts`, `GET /posts/:postId`, `GET /posts/:postId/comments` | `POST /posts`, `PUT` / `DELETE /posts/:postId`, votes, bookmarks, saved posts, comments |
-| Comments | — | `POST /comments/:commentId/replies`, `PUT` / `DELETE /comments/:commentId`, comment votes |
-| Notifications | — | `GET /notifications`, `PATCH /notifications/:notificationId/read` |
-| Search | `GET /search?q=term` | — |
+    npm run migrate:sqlite --prefix server -- "D:\data\socialecho.sqlite" "D:\private\socialecho-backups" --dry-run
+    npm run migrate:sqlite --prefix server -- "D:\data\socialecho.sqlite" "D:\private\socialecho-backups"
 
-Post and user-post listings support `page`, `limit`, and `sort` (`latest`, `popular`, or `trending`). See [server/README.md](./server/README.md) for request body examples, response shapes, and error details.
+Each invocation creates and verifies a new SQLite backup. The importer checks references, schema constraints, and source and destination record counts. It gives records stable MongoDB IDs and keeps existing public identifiers for users, posts, comments, Spaces, and notifications. Re-running before cutover leaves matching MongoDB records unchanged. Imported users keep their bcrypt hashes and sign in again to receive a SocialEcho JWT. [Supported tables and import rules](server/README.md#sqlite-schema)
 
-## Screenshots
+## Testing and build
 
-No screenshots are currently included. Add presentation-ready images under `docs/screenshots/` and link them here when available.
+Start local MongoDB, then run these commands from the repository root.
 
-## Remaining Work
+    npm test
+    npm run test:mongodb
+    npm exec --prefix client -- playwright install chromium
+    npm run test:browser
+    npm run lint
+    npm run build
+    npm audit --prefix server
+    npm audit --prefix client
 
-- Profile picture/cover uploads, account preferences, and username changes.
-- User blocking/reporting, moderation, and administrator workflows.
-- Direct messages, polls, hashtag/mention discovery, and real-time notifications.
-- Backend-driven infinite-feed pagination and richer search filters.
-- Expanded authorization and API coverage for all moderation and account settings.
+The regular backend and browser suites use unique MongoDB databases and temporary upload directories. Set MONGO_TEST_URI for a different test server. The MongoDB restart suite starts its own instance on an available loopback port and verifies message history after restarting MongoDB and Express. It uses SOCIALECHO_TEST_MONGOD_EXE, MONGOD_EXE, or mongod from PATH. Set SOCIALECHO_TEST_TEMP to a writable directory on a different drive if needed.
 
-## Contributors
+For an existing Chrome install, set SOCIALECHO_BROWSER_EXECUTABLE to its absolute path to skip the Playwright browser download. The browser suite uses ports 5188 and 5108 by default. Override them with SOCIALECHO_TEST_UI_PORT and SOCIALECHO_TEST_API_PORT if those ports are already in use.
 
-Contributor names were not provided for this repository. Add the project contributors here when confirmed.
+## API and live chat
+
+REST routes start with /api. Use the session cookie from registration or login. Public endpoints include feeds, Space and profile pages, post details, and search. Protected endpoints cover mutations, bookmarks, notifications, and conversations. [REST endpoints, payloads, and Socket.IO events](server/README.md)
+
+REST creates and lists conversations between two registered users. Socket.IO validates the same session as REST. The server stores a message before acknowledging it, and a client-generated message ID lets the client retry safely. Conversation history is paged by message ID. Reading a conversation persists receipts, updates unread counts, and informs the other participant. A user stays online while at least one authenticated connection is active.
+
+## Troubleshooting and limits
+
+- If the health endpoint returns 503 or the API cannot start, check that MongoDB is running at MONGO_URI and both ports are available.
+- If either app port already belongs to another process, check the reported port and choose a free one. The launcher preserves services it did not start.
+- If login works in REST but fails in the browser, check CLIENT_URL and VITE_API_URL. Use localhost consistently or configure both to use the same alternate host.
+- If an upload fails, select a still JPEG, PNG, or WebP file of up to 5 MB. The server verifies the decoded image and limits it to 25 megapixels.
+- Use one API process for the local deployment. Presence, typing, and rate limits are held in that process, while sessions, messages, and notifications are stored in MongoDB.
+- The build writes static files to client/dist. A production static host should serve index.html for client routes, allow the configured API origin, and use HTTPS so Secure cookies and clipboard access work.

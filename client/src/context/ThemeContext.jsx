@@ -1,7 +1,7 @@
-import { createContext, useContext, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { THEME_STORAGE_KEY } from '../utils/constants.js'
 
-const ThemeContext = createContext(null)
+import { ThemeContext } from './theme.js'
 
 function readStoredTheme() {
   try {
@@ -10,7 +10,6 @@ function readStoredTheme() {
     return 'light'
   }
 }
-
 export function ThemeProvider({ children }) {
   const [theme, setTheme] = useState(readStoredTheme)
 
@@ -34,12 +33,4 @@ export function ThemeProvider({ children }) {
   )
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
-}
-
-export function useTheme() {
-  const context = useContext(ThemeContext)
-  if (!context) {
-    throw new Error('useTheme must be used within ThemeProvider')
-  }
-  return context
 }

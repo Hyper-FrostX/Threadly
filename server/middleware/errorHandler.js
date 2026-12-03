@@ -1,29 +1,19 @@
-import { env } from '../config/env.js'
-
-export function errorHandler(err, _req, res, _next) {
-  const status = err.status || err.statusCode || (err.type === 'entity.parse.failed' ? 400 : 500)
-  const code =
-    err.type === 'entity.parse.failed'
-      ? 'INVALID_JSON'
-      : err.type === 'entity.too.large' || status === 413
-        ? 'PAYLOAD_TOO_LARGE'
-        : err.code || (status >= 500
-          ? 'INTERNAL_SERVER_ERROR'
-          : 'REQUEST_ERROR')
-  const message =
-    status >= 500 && !err.code
-      ? 'An unexpected server error occurred.'
-      : err.message || 'Request failed.'
-
-  if (status >= 500) console.error(err)
-
-  res.status(status).json({
-    success: false,
-    error: {
-      code,
-      message,
-      ...(err.details ? { details: err.details } : {}),
-      ...(env.nodeEnv === 'development' && status >= 500 ? { stack: err.stack } : {}),
-    },
-  })
+export function errorHandler(error, _req, res, next) {
+  if (res.headersSent) return next(error)
+  if (error.code === 11000) {
+    return res.status(409).json({ success: false, error: { code: 'DUPLICATE', message: 'This value is already in use.' } })
+  }
+  if (error.name === 'ValidationError' || error.name === 'CastError') {
+    return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Check the values you entered.' } })
+  }
+  if (error.name === 'MulterError') {
+    const oversized = error.code === 'LIMIT_FILE_SIZE'
+    return res.status(oversized ? 413 : 400).json({
+      success: false, error: { code: 'INVALID_UPLOAD', message: oversized ? 'Images must be 5 MB or smaller.' : 'Upload a single image.' },
+    })
+  }
+  const status = error.status ?? 500
+  if (status >= 500) console.error('Request error', error.name, error.code || '')
+  const message = status >= 500 ? 'The server could not complete the request.' : error.message
+  return res.status(status).json({ success: false, error: { code: error.code || 'REQUEST_ERROR', message, details: error.details } })
 }

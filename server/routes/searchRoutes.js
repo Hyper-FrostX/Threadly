@@ -1,9 +1,7 @@
 import { Router } from 'express'
 import { searchAll } from '../controllers/searchController.js'
-import { asyncHandler } from '../utils/asyncHandler.js'
+import { optionalAuth } from '../middleware/authorization.js'
 
 const router = Router()
-
-router.get('/', asyncHandler(searchAll))
-
+router.get('/', optionalAuth, searchAll)
 export default router
