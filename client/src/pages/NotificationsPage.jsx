@@ -1,8 +1,9 @@
-import { Bell, Check } from 'lucide-react'
+import { AtSign, Bell, Check, MessageCircle, UserPlus } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useThreadly } from '../context/threadly.js'
 import { useApiResource } from '../hooks/useApiResource.js'
+import Avatar from '../components/common/Avatar.jsx'
 import api from '../services/api.js'
 import { formatRelativeTime } from '../utils/formatTime.js'
 
@@ -17,7 +18,7 @@ function target(item) {
 export default function NotificationsPage() {
   const { currentUser, sessionLoading, requireSignIn } = useThreadly()
   return <div className="space-y-5">
-    <h1 className="flex items-center gap-2 text-2xl font-extrabold tracking-tight"><Bell size={23} className="text-primary" /> Notifications</h1>
+    <header className="surface-panel page-heading"><div><h1>Notifications</h1><p className="mt-2 text-sm text-muted">Replies, mentions, messages, and new followers.</p></div><span className="notification-icon"><Bell size={17} /></span></header>
     {sessionLoading ? <div className="empty-state" role="status">Loading account…</div>
       : currentUser ? <List key={currentUser.id} />
         : <section className="empty-state"><button type="button" className="button-primary mx-auto" onClick={requireSignIn}>Sign in to see your notifications</button></section>}
@@ -54,8 +55,13 @@ function List() {
     {status === 'success' && !data.data.length ? <p className="empty-state">You have no notifications yet.</p> : null}
     {data?.data.map((item) => {
       const to = target(item)
-      return <article key={item.id} className="post-card flex items-start gap-3">
-        <span className={'mt-2 h-2 w-2 shrink-0 rounded-full ' + (item.read ? 'bg-line' : 'bg-primary')} aria-label={item.read ? 'Read' : 'Unread'} />
+      const TypeIcon = item.type === 'follow' ? UserPlus : item.type === 'mention' ? AtSign : item.conversationId || item.postId ? MessageCircle : Bell
+      return <article key={item.id} className={'notification-row' + (item.read ? '' : ' is-unread')}>
+        <div className="relative shrink-0">
+          {item.actor ? <Avatar name={item.actor} /> : null}
+          <span className={'notification-icon' + (item.actor ? ' notification-icon-overlay' : '')}><TypeIcon size={item.actor ? 12 : 17} /></span>
+        </div>
+        <span className="sr-only">{item.read ? 'Read' : 'Unread'}</span>
         <div className="min-w-0 flex-1">
           {to ? <Link to={to} onClick={() => { if (!item.read) void mark(item.id) }} className="text-sm font-bold hover:text-primary">{item.title}</Link>
             : <p className="text-sm font-bold">{item.title}</p>}

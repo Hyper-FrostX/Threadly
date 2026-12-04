@@ -1,7 +1,9 @@
-import { Compass, Search } from 'lucide-react'
+import { Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import CommunityCard from '../components/communities/CommunityCard.jsx'
+import Avatar from '../components/common/Avatar.jsx'
+import DiscoverySections from '../components/layout/DiscoverySections.jsx'
 import PostCard from '../components/posts/PostCard.jsx'
 import { useThreadly } from '../context/threadly.js'
 import { searchAll } from '../services/searchService.js'
@@ -12,19 +14,21 @@ export default function ExplorePage() {
   const query = params.get('q') || ''
   return (
     <div className="space-y-6">
-      <header>
-        <h1 className="mt-1 flex items-center gap-2 text-2xl font-extrabold tracking-tight"><Compass size={23} className="text-primary" /> Explore SocialEcho</h1>
+      <header className="echo-banner home-banner">
+        <div className="echo-banner-copy"><h1>Discover</h1><p>Find people, Spaces, and topics you want to follow.</p></div>
       </header>
       <label className="flex items-center gap-2 rounded-xl border border-line bg-surface px-3 shadow-sm focus-within:border-primary/50 focus-within:ring-4 focus-within:ring-primary/10">
         <Search size={18} className="text-muted" />
         <input value={query} maxLength={100} onChange={(event) => setParams(event.target.value ? { q: event.target.value } : {}, { replace: true })}
           className="h-12 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted" placeholder="Search people, posts, Spaces, and hashtags" aria-label="Explore search" />
       </label>
-      {query.trim() ? <SearchResults key={query.trim()} query={query.trim()} /> : <section>
-        <h2 className="mb-3 text-sm font-bold">Spaces to explore</h2>
-        {communities.length ? <div className="grid gap-3 sm:grid-cols-2">{communities.slice(0, 6).map((space) => <CommunityCard key={space.id} community={space} />)}</div>
+      {query.trim() ? <SearchResults key={query.trim()} query={query.trim()} /> : <>
+        <section><h2 className="section-label mb-3">Spaces to explore</h2>
+        {communities.length ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{communities.slice(0, 6).map((space) => <CommunityCard key={space.id} community={space} />)}</div>
           : <p className="empty-state">Spaces will appear here as people create them.</p>}
-      </section>}
+        </section>
+        <div className="grid content-start items-start gap-4 md:grid-cols-2"><DiscoverySections showPeople /></div>
+      </>}
     </div>
   )
 }
@@ -63,8 +67,8 @@ function SearchResults({ query }) {
       <div className="grid gap-3 sm:grid-cols-2">{data.communities.map((community) => <CommunityCard key={community.id} community={communityChanges[community.id] || community} />)}</div>
     </section> : null}
     {data?.users.length ? <section><h2 className="mb-3 text-sm font-bold">People</h2>
-      <div className="space-y-2">{data.users.map((user) => <Link key={user.id} to={'/profile/' + user.username} className="block rounded-xl border border-line bg-surface p-3 hover:border-primary/30">
-        <span className="block text-sm font-bold">{user.displayName}</span><span className="text-xs text-muted">@{user.username}</span>
+      <div className="space-y-2">{data.users.map((user) => <Link key={user.id} to={'/profile/' + user.username} className="context-row mx-0 border border-line bg-surface p-3">
+        <Avatar name={user.displayName} source={user.avatar} /><span className="min-w-0"><strong className="block truncate">{user.displayName}</strong><small>@{user.username}</small></span>
       </Link>)}</div>
     </section> : null}
     {data?.posts.length ? <section><h2 className="mb-3 text-sm font-bold">Matching posts</h2>

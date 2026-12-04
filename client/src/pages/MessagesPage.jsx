@@ -8,7 +8,8 @@ import { getConversation, getConversations, getMessages, markConversationRead, o
 import { getUsers } from '../services/userService.js'
 import { formatRelativeTime } from '../utils/formatTime.js'
 
-const messageTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short' })
+const messageTime = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' })
+const messageDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
 const messageOrder = (a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)
 
 function trackLatest(ref, message) {
@@ -28,8 +29,8 @@ export default function MessagesPage() {
   const { currentUser, sessionLoading, requireSignIn } = useThreadly()
   const { conversationId } = useParams()
   return <div className="space-y-4">
-    <header className="flex flex-wrap items-center justify-between gap-2">
-      <h1 className="flex items-center gap-2 text-2xl font-extrabold tracking-tight"><MessageCircle size={24} className="text-primary" /> Messages</h1>
+    <header className="chat-title flex flex-wrap items-center justify-between gap-2">
+      <h1 className="section-title">Messages</h1>
     </header>
     {sessionLoading ? <div className="empty-state" role="status">Loading account…</div>
       : currentUser ? <Inbox key={currentUser.id} selected={conversationId} viewer={currentUser} />
@@ -53,8 +54,7 @@ function Inbox({ selected, viewer }) {
   }, [retry, socket])
 
   return (
-    <div className={'grid overflow-hidden rounded-2xl border border-line bg-surface sm:grid-cols-[minmax(172px,34%)_minmax(0,1fr)] ' +
-      (selected ? 'h-[calc(100dvh-13.5rem)] min-h-72 sm:h-[68dvh] sm:min-h-96' : 'min-h-[64dvh]')}>
+    <div className="chat-workspace">
       <aside aria-label="Conversations" className={(selected ? 'hidden sm:flex' : 'flex') + ' min-h-0 min-w-0 flex-col border-line sm:border-r'}>
         <div className="space-y-3 border-b border-line p-3">
           <button type="button" className="button-primary w-full" onClick={() => setNewChat(!newChat)} aria-expanded={newChat}>{newChat ? 'Close user search' : 'New message'}</button>
@@ -68,15 +68,15 @@ function Inbox({ selected, viewer }) {
         {status === 'loading' && !data ? <p role="status" className="p-4 text-sm text-muted">Loading conversations…</p> : null}
         {error ? <div role="alert" className="p-3 text-sm">{error.message} <button type="button" onClick={retry} className="font-bold text-primary">Retry</button></div> : null}
         {status === 'success' && !data.data.length ? <p className="p-4 text-sm text-muted">{query ? 'No conversations match.' : 'Start a conversation to see it here.'}</p> : null}
-        <nav className="min-h-0 max-h-[52dvh] flex-1 divide-y divide-line overflow-auto">
-          {data?.data.map((chat) => <NavLink key={chat.id} to={'/messages/' + chat.id} className={({ isActive }) => 'flex items-center gap-2 p-3 hover:bg-background ' + (isActive ? 'bg-background' : '')}>
+        <nav className="chat-list min-h-0 flex-1 space-y-1 overflow-auto" aria-label="Conversations">
+          {data?.data.map((chat) => <NavLink key={chat.id} to={'/messages/' + chat.id} className="flex items-center gap-2 rounded-xl p-3 hover:bg-background">
             <StatusAvatar user={chat.other} online={chat.online} />
             <div className="min-w-0 flex-1">
               <span className="block truncate text-sm font-bold">{chat.other.displayName}</span>
               <span className="block truncate text-xs text-muted">{chat.lastMessage?.body || '@' + chat.other.username}</span>
               {chat.lastMessage ? <time className="block truncate text-[10px] text-muted" dateTime={chat.lastMessage.createdAt}>{formatRelativeTime(chat.lastMessage.createdAt)}</time> : null}
             </div>
-            {chat.unread ? <span aria-label={chat.unread + ' unread messages'} className="rounded-full bg-primary px-1.5 text-[10px] font-bold text-white">{chat.unread}</span> : null}
+            {chat.unread ? <span aria-label={chat.unread + ' unread messages'} className="nav-count">{chat.unread}</span> : null}
           </NavLink>)}
         </nav>
         {page > 1 || data?.meta.hasMore ? <div className="flex flex-wrap gap-2 border-t border-line p-3">
@@ -84,7 +84,7 @@ function Inbox({ selected, viewer }) {
           <button type="button" className="button-secondary px-2 text-xs" disabled={!data?.meta.hasMore || status === 'loading'} onClick={() => setPage(page + 1)}>Next</button>
         </div> : null}
       </aside>
-      {selected ? <Conversation key={selected} id={selected} /> : <div className="hidden place-items-center p-5 text-center text-sm text-muted sm:grid">Choose a conversation to view your messages.</div>}
+      {selected ? <Conversation key={selected} id={selected} /> : <div className="chat-empty hidden justify-items-center gap-3 p-5 text-center text-sm text-muted sm:grid"><MessageCircle size={28} className="text-primary" /> <p>Choose a conversation to view your messages.</p></div>}
     </div>
   )
 }
@@ -336,14 +336,19 @@ function Conversation({ id }) {
       {cursor ? <button type="button" className="button-secondary mx-auto text-xs" onClick={older} disabled={olderPending}>{olderPending ? 'Loading…' : 'Load older messages'}</button> : null}
       {olderError ? <p className="text-sm text-red-600" role="alert">{olderError}</p> : null}
       {!messages.length ? <p className="py-8 text-center text-sm text-muted">Send the first message.</p> : null}
-      {messages.map((message) => {
+      {messages.map((message, index) => {
         const sent = message.senderId === selfId
-        return <div key={message.id} className={'flex ' + (sent ? 'justify-end' : 'justify-start')}>
-          <div className="max-w-[85%] min-w-0">
-            <p className={'rounded-2xl px-3 py-2 wrap-anywhere whitespace-pre-wrap text-sm ' + (sent ? 'bg-primary/15 text-ink' : 'bg-background text-ink')}>{message.body}</p>
-            <div className={'mt-1 flex flex-wrap gap-2 text-[10px] text-muted ' + (sent ? 'justify-end' : '')}>
-              <time dateTime={message.createdAt}>{messageTime.format(new Date(message.createdAt))}</time>
-              {sent ? <span>{message.readAt ? 'Read' : 'Sent'}</span> : null}
+        const date = new Date(message.createdAt)
+        const startsDay = index === 0 || date.toDateString() !== new Date(messages[index - 1].createdAt).toDateString()
+        return <div key={message.id}>
+          {startsDay ? <p className="chat-date mb-3">{messageDate.format(date)}</p> : null}
+          <div className={'flex ' + (sent ? 'justify-end' : 'justify-start')}>
+            <div className="max-w-[85%] min-w-0">
+              <p className={'chat-bubble wrap-anywhere whitespace-pre-wrap ' + (sent ? 'is-sent' : '')}>{message.body}</p>
+              <div className={'mt-1 flex flex-wrap gap-2 text-xs text-muted ' + (sent ? 'justify-end' : '')}>
+                <time dateTime={message.createdAt}>{messageTime.format(date)}</time>
+                {sent ? <span>{message.readAt ? 'Read' : 'Sent'}</span> : null}
+              </div>
             </div>
           </div>
         </div>

@@ -8,7 +8,6 @@ import { useThreadly } from '../context/threadly.js'
 import { useApiResource } from '../hooks/useApiResource.js'
 import { openConversation } from '../services/messageService.js'
 import { getConnections, getUser, setFollow, updateProfile } from '../services/userService.js'
-import { formatRelativeTime } from '../utils/formatTime.js'
 
 export default function ProfilePage() {
   const { username } = useParams()
@@ -49,7 +48,7 @@ function Profile({ username }) {
   return (
     <div className="space-y-5">
       <section className="profile-card">
-        <div className="relative h-28 overflow-hidden bg-gradient-to-r from-primary/35 via-primary/10 to-surface sm:h-32">
+        <div className="profile-cover">
           {profile.coverUrl && failedCover !== profile.coverUrl ? <img src={profile.coverUrl} alt="" referrerPolicy="no-referrer"
             className="h-full w-full object-cover" onError={() => setFailedCover(profile.coverUrl)} /> : null}
         </div>
@@ -67,12 +66,12 @@ function Profile({ username }) {
               </>}
             </div>
           </div>
-          <h1 className="mt-3 wrap-anywhere text-xl font-extrabold">{profile.displayName}</h1>
+          <h1 className="section-title mt-3 wrap-anywhere">{profile.displayName}</h1>
           <p className="text-sm text-muted">@{profile.username}</p>
           <p className="mt-3 max-w-xl wrap-anywhere whitespace-pre-line text-sm leading-6">{profile.bio}</p>
           <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted">
             {profile.location ? <span className="inline-flex items-center gap-1.5"><MapPin size={14} />{profile.location}</span> : null}
-            <span className="inline-flex items-center gap-1.5"><CalendarDays size={14} />Joined {formatRelativeTime(profile.joinedAt)}</span>
+            <span className="inline-flex items-center gap-1.5"><CalendarDays size={14} />Joined <time dateTime={profile.joinedAt}>{new Date(profile.joinedAt).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</time></span>
           </div>
           <div className="mt-5 grid grid-cols-3 rounded-xl border border-line bg-background p-3 text-left">
             <button type="button" className="px-1 text-left hover:text-primary" onClick={() => setConnections('followers')}>
@@ -85,7 +84,7 @@ function Profile({ username }) {
           </div>
         </div>
       </section>
-      <div className="flex items-center gap-2 px-1 text-sm font-bold"><Sparkles size={16} className="text-primary" /> Posts by {profile.displayName}</div>
+      <h2 className="section-label"><Sparkles size={16} /> Posts by {profile.displayName}</h2>
       <PostFeed authorId={profile.id} showTabs={false} emptyMessage="This profile has not shared any posts yet." />
       {editing ? <EditProfile profile={profile} onClose={() => setEditing(false)} onSaved={(user) => {
         setUpdated({ ...profile, ...user }); setCurrentUser(user); setEditing(false)

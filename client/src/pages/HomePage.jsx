@@ -1,35 +1,23 @@
-import { ImagePlus, Link2, PenLine } from 'lucide-react'
-import { useThreadly } from '../context/threadly.js'
-import Avatar from '../components/common/Avatar.jsx'
-import HealthBadge from '../components/common/HealthBadge.jsx'
+import HomeDashboard from '../components/home/HomeDashboard.jsx'
+import HomeDiscovery from '../components/home/HomeDiscovery.jsx'
+import QuickComposer from '../components/home/QuickComposer.jsx'
 import PostFeed from '../components/posts/PostFeed.jsx'
 
-const dateLabel = new Intl.DateTimeFormat('en', { weekday: 'long', month: 'long', day: 'numeric' })
-  .format(new Date())
-  .toUpperCase()
-
 export default function HomePage() {
-  const { currentUser, sessionLoading, showComposer } = useThreadly()
   return (
-    <div className="space-y-5">
-      <section className="page-heading">
-        <div>
-          <p className="eyebrow">{dateLabel}</p>
-          <h1 className="mt-1 text-[26px] font-extrabold tracking-[-0.04em]">Your community, in the loop.</h1>
-          <p className="mt-1 text-sm text-muted">The conversations you care about, all in one place.</p>
+    <div className="home-dashboard">
+      <header className="home-intro">
+        <h1>Your world, connected.</h1>
+        <p>Catch up with the people and spaces you care about.</p>
+      </header>
+      <HomeDashboard />
+      <div className="home-stream">
+        <div className="home-feed">
+          <QuickComposer />
+          <PostFeed initialSort="latest" heading="Your Feed" editorial />
         </div>
-        <HealthBadge />
-      </section>
-      <button type="button" disabled={sessionLoading} onClick={() => showComposer()} className="composer-card">
-        <Avatar name={currentUser?.displayName} source={currentUser?.avatar} />
-        <span className="flex-1 text-left text-sm text-muted">Share something with your communities...</span>
-        <span className="hidden items-center gap-3 text-muted sm:flex">
-          <ImagePlus size={18} />
-          <Link2 size={17} />
-        </span>
-        <span className="compose-action"><PenLine size={15} /> Create</span>
-      </button>
-      <PostFeed initialSort="latest" />
+        <HomeDiscovery />
+      </div>
     </div>
   )
 }

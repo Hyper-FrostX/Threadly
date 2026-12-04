@@ -111,8 +111,8 @@ function Discussion({ post, currentUser, requireSignIn, refreshPost }) {
   }
 
   return (
-    <section id="comments" className="post-card scroll-mt-24">
-      <h2 className="mb-4 flex items-center gap-2 font-bold"><MessageCircle size={18} className="text-primary" /> Join the conversation</h2>
+    <section id="comments" className="surface-panel discussion-thread">
+      <h2 className="section-label mb-4"><MessageCircle size={18} className="text-primary" /> Join the conversation</h2>
       {currentUser ? <form onSubmit={submit} className="flex items-start gap-3">
         <Avatar name={currentUser.displayName} source={currentUser.avatar} size="sm" />
         <div className="min-w-0 flex-1">

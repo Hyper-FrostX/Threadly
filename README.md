@@ -81,6 +81,14 @@ The shutdown script stops the API and Vite processes started by the launcher and
 
 The app is at [localhost:5173](http://localhost:5173). The API is at [localhost:5000/api](http://localhost:5000/api), and [the health endpoint](http://localhost:5000/api/health) verifies the MongoDB connection. Register an account and create a Space to publish your first post. Use a separate browser profile or private window for a second account when demonstrating live chat.
 
+### Demonstration data
+
+With MongoDB running and `server/.env` configured for local development, seed the demonstration accounts and sample content:
+
+    npm run seed:demo
+
+The seed adds Shrinivas (`shrinivas`), Shreyansh (`shreyansh`), and Chandu (`chandu`), three Spaces, sample posts and discussions, follows, bookmarks, and private message history. Newly created accounts use `SocialEchoDemo2026!` by default; set `DEMO_PASSWORD` before seeding to choose another initial password. Existing accounts and seeded records are not overwritten. The seeder refuses non-development environments and non-local MongoDB hosts. These are local demonstration credentials, not production accounts.
+
 ### Manual fallback
 
 Start an installed MongoDB service or launch the portable executable with a writable data directory. Then run the API and frontend commands from the repository root in separate terminals.

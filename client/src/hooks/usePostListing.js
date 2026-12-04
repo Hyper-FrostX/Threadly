@@ -33,9 +33,11 @@ export function usePostListing({ initialSort = 'latest', communityId, authorId, 
     .filter((post) => post && (!saved || post.bookmarked) && (!communityId || post.communityId === communityId))
 
   return {
-    posts, status: state.request !== request ? 'loading' : state.error ? 'error' : 'success',
+    posts, total: state.request === request && !state.error ? state.pagination?.total : undefined,
+    status: state.request !== request ? 'loading' : state.error ? 'error' : 'success',
     error: state.request === request ? state.error : null,
     retry: () => setRetryKey((count) => count + 1),
+    reloadFirstPage: () => { setPage(1); setRetryKey((count) => count + 1) },
     loadMore: () => setPage((count) => count + 1),
     changeSort: (value) => { setPage(1); setSort(value) },
     selectedSort: sort, canLoadMore: Boolean(state.key === key && state.pagination?.hasNextPage),

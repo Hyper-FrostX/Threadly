@@ -57,17 +57,17 @@ export default function PostForm({ post, space, communities, onCancel, onSubmit 
       <label className="form-label">Space
         <select className="form-control" value={selected} onChange={(event) => setCommunityId(event.target.value)} required disabled={pending}>
           <option value="">Choose a Space</option>
-          {[...options.values()].map((item) => <option key={item.id} value={item.id}>t/{item.name}</option>)}
+          {[...options.values()].map((item) => <option key={item.id} value={item.id}>{item.title || item.name}</option>)}
         </select>
       </label>
       {!options.size ? <p className="text-sm text-muted">Create a Space before publishing a post.</p> : null}
       <label className="form-label">Title
-        <input className="form-control" value={title} onChange={(event) => setTitle(event.target.value)} minLength={5} maxLength={200} required disabled={pending} />
+        <input name="title" className="form-control" value={title} onChange={(event) => setTitle(event.target.value)} minLength={5} maxLength={200} required disabled={pending} />
       </label>
-      <div className="form-label"><label htmlFor="post-body">Your post</label>
+      <div className="form-label"><label htmlFor="post-body">Your post</label><p className="mt-1 text-xs font-normal text-muted">Use # for a topic or @ to mention someone.</p>
         <MentionInput id="post-body" className="form-control min-h-28 resize-y" value={body} onChange={setBody} maxLength={10000} disabled={pending} />
       </div>
-      <div className="space-y-2">
+      <div className="space-y-2 rounded-xl border border-dashed border-line p-3">
         <label className="form-label"><span className="flex items-center gap-2"><ImagePlus size={16} /> Add an image</span>
           <input type="file" accept="image/jpeg,image/png,image/webp" className="form-control py-2" onChange={selectImage} disabled={pending} />
         </label>

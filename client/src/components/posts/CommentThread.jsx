@@ -35,18 +35,18 @@ export default function CommentThread({ comment, groups, onSave, onDelete, onVot
 
   const author = comment.author
   return (
-    <article id={'comment-' + comment.id} className={'scroll-mt-24 py-3 ' + (depth && depth <= 3 ? 'ml-2 border-l border-line pl-2 sm:ml-5 sm:pl-3' : '')}>
+    <article id={'comment-' + comment.id} className={'comment-row scroll-mt-24 py-3 ' + (depth && depth <= 3 ? 'comment-reply' : '')}>
       <div className="flex items-start gap-2">
         <Avatar name={author?.displayName} source={author?.avatar} size="sm" />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            {author ? <Link to={'/profile/' + author.username} className="font-bold hover:text-primary">u/{author.username}</Link> : <span className="text-muted">Deleted comment</span>}
+            {author ? <Link to={'/profile/' + author.username} className="font-bold hover:text-primary">{author.displayName || author.username}</Link> : <span className="text-muted">Deleted comment</span>}
             <time className="text-muted" dateTime={comment.createdAt}>{formatRelativeTime(comment.createdAt)}</time>
             {!comment.deleted && comment.updatedAt !== comment.createdAt ? <span className="text-muted">Edited</span> : null}
           </div>
           {!comment.deleted ? <>
             <p className="mt-1.5 wrap-anywhere whitespace-pre-line text-sm leading-6 text-muted"><RichText text={comment.body} mentions={comment.mentions} /></p>
-            <div className="mt-1 flex flex-wrap gap-3 text-xs font-semibold text-muted">
+            <div className="comment-actions mt-1 flex flex-wrap gap-x-3 text-xs font-semibold text-muted">
               <button type="button" className={'inline-flex items-center gap-1 hover:text-primary ' + (comment.userVote === 1 ? 'text-primary' : '')}
                 disabled={pending} aria-label="Appreciate reply" aria-pressed={comment.userVote === 1}
                 onClick={() => { if (requireSignIn()) void operate(() => onVote(comment.id, comment.userVote === 1 ? 0 : 1)) }}>

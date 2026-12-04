@@ -34,10 +34,7 @@ export default function CreateCommunityModal({ space, onClose }) {
     <Modal title={space ? 'Edit Space' : 'Create a Space'} onClose={() => !pending && close()}>
       <form className="space-y-4" onSubmit={submit}>
         {!space ? <label className="form-label">Space name
-          <span className="relative block">
-            <span className="absolute left-3 top-2.5 text-sm text-muted">t/</span>
-            <input name="name" className="form-control pl-8" pattern="[A-Za-z0-9_]{3,32}" maxLength={32} placeholder="yourspace" required />
-          </span>
+          <input name="name" className="form-control" pattern="[A-Za-z0-9_]{3,32}" maxLength={32} placeholder="yourspace" required />
         </label> : null}
         <label className="form-label">Display name
           <input name="title" className="form-control" defaultValue={space?.title} minLength={3} maxLength={80} required />

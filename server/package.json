@@ -10,6 +10,7 @@
     "start": "node index.js",
     "test": "node --test",
     "test:mongodb": "node --test verification/mongodb-restart.js",
+    "seed:demo": "node scripts/seed-demo.js",
     "migrate:sqlite": "node scripts/migrate-sqlite.js"
   },
   "keywords": [

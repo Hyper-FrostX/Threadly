@@ -144,8 +144,8 @@ export function ThreadlyProvider({ children }) {
     return false
   }
 
-  function showComposer(space) {
-    if (requireSignIn()) setCreatePostOpen(space || true)
+  function showComposer(space, focus) {
+    if (requireSignIn()) setCreatePostOpen({ space, focus })
   }
 
   function showCommunityForm() {

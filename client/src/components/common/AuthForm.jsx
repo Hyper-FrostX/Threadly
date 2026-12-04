@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { Eye, EyeOff } from 'lucide-react'
+import { useId, useState } from 'react'
 import { useThreadly } from '../../context/threadly.js'
 
 export default function AuthForm({ register, switchMode, confirm, onPending }) {
@@ -35,8 +36,8 @@ export default function AuthForm({ register, switchMode, confirm, onPending }) {
         <label className="form-label">Username<input name="username" autoComplete="username" className="form-control" pattern="[A-Za-z0-9_]{3,32}" maxLength={32} required /></label>
         <label className="form-label">Email<input name="email" type="email" autoComplete="email" className="form-control" maxLength={254} required /></label>
       </> : <label className="form-label">Email or username<input name="identity" autoComplete="username" className="form-control" maxLength={254} required /></label>}
-      <label className="form-label">Password<input name="password" type="password" autoComplete={register ? 'new-password' : 'current-password'} className="form-control" minLength={register ? 8 : undefined} maxLength={72} required /></label>
-      {confirm && register ? <label className="form-label">Confirm password<input name="confirmPassword" type="password" autoComplete="new-password" className="form-control" minLength={8} maxLength={72} required /></label> : null}
+      <PasswordField label="Password" name="password" autoComplete={register ? 'new-password' : 'current-password'} minLength={register ? 8 : undefined} />
+      {confirm && register ? <PasswordField label="Confirm password" name="confirmPassword" autoComplete="new-password" minLength={8} /> : null}
       {error ? <p role="alert" className="text-sm text-red-600 dark:text-red-400">{error}</p> : null}
       <div className="flex flex-wrap items-center justify-between gap-3">
         {switchMode ? <button type="button" className="text-sm font-semibold text-primary" disabled={pending} onClick={switchMode}>
@@ -46,4 +47,18 @@ export default function AuthForm({ register, switchMode, confirm, onPending }) {
       </div>
     </form>
   )
+}
+
+function PasswordField({ label, name, autoComplete, minLength }) {
+  const id = useId()
+  const [visible, setVisible] = useState(false)
+  return <div>
+    <label className="form-label" htmlFor={id}>{label}</label>
+    <div className="password-field">
+      <input id={id} name={name} type={visible ? 'text' : 'password'} autoComplete={autoComplete} className="form-control" minLength={minLength} maxLength={72} required />
+      <button type="button" className="icon-button" onClick={() => setVisible(!visible)} aria-label={visible ? 'Hide ' + label.toLowerCase() : 'Show ' + label.toLowerCase()}>
+        {visible ? <EyeOff size={18} /> : <Eye size={18} />}
+      </button>
+    </div>
+  </div>
 }

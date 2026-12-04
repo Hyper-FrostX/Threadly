@@ -4,6 +4,8 @@ import { createPost } from '../../services/postService.js'
 import Modal from './Modal.jsx'
 import PostForm from './PostForm.jsx'
 
+const composerFields = { image: 'input[type=file]', discussion: '#post-body', title: 'input[name=title]' }
+
 export default function CreatePostModal() {
   const { communities, createPostOpen, closeComposer, refreshPosts } = useThreadly()
   const navigate = useNavigate()
@@ -14,8 +16,8 @@ export default function CreatePostModal() {
     navigate('/post/' + encodeURIComponent(post.id))
   }
   return (
-    <Modal title="Create a post" onClose={closeComposer}>
-      <PostForm space={createPostOpen === true ? null : createPostOpen} communities={communities} onCancel={closeComposer} onSubmit={submit} />
+    <Modal title="Create a post" onClose={closeComposer} initialFocus={composerFields[createPostOpen.focus]}>
+      <PostForm space={createPostOpen.space} communities={communities} onCancel={closeComposer} onSubmit={submit} />
     </Modal>
   )
 }

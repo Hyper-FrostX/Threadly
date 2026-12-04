@@ -30,11 +30,11 @@ function Community({ name }) {
   return (
     <div className="space-y-5">
       <Link to="/communities" className="inline-flex items-center gap-1 text-xs font-semibold text-muted hover:text-primary"><ArrowLeft size={15} /> Spaces</Link>
-      <section className="overflow-hidden rounded-2xl border border-line bg-surface shadow-sm shadow-ink/[0.025]">
-        <div className="h-24" style={{ background: 'linear-gradient(110deg, ' + community.color + '38, ' + community.color + '10)' }} />
+      <section className="profile-card space-hero" style={{ '--space-color': community.color }}>
+        <div className="space-cover" aria-hidden="true" />
         <div className="px-5 pb-5">
-          <div className="flex items-end justify-between gap-3">
-            <span className="community-dot -mt-7 h-14 w-14 rounded-2xl border-4 border-surface text-xl" style={{ backgroundColor: community.color }}>{community.title.charAt(0).toUpperCase()}</span>
+          <div className="space-identity relative flex items-end justify-between gap-3">
+            <span className="community-dot">{community.title.charAt(0).toUpperCase()}</span>
             <div className="flex flex-wrap justify-end gap-2">
               <button type="button" className="button-secondary h-9 px-3 text-xs" disabled={sessionLoading} onClick={() => showComposer(community)}>Create post</button>
               {community.isOwner ? <button type="button" className="button-secondary h-9 px-3 text-xs" onClick={() => setEdit(true)}>Edit Space</button>
@@ -44,17 +44,18 @@ function Community({ name }) {
                 </button>}
             </div>
           </div>
-          <h1 className="mt-3 text-xl font-extrabold">t/{community.name}</h1>
-          <p className="text-sm font-semibold text-muted">{community.title}</p>
+          <h1 className="section-title mt-3 wrap-anywhere">{community.title}</h1>
+          <p className="text-sm font-semibold text-muted">{community.name}</p>
           <p className="mt-2 wrap-anywhere text-sm leading-6 text-muted">{community.description}</p>
           {community.about ? <p className="mt-1 wrap-anywhere text-sm leading-6 text-muted">{community.about}</p> : null}
+          {community.owner ? <p className="mt-3 text-sm text-muted">Hosted by <Link className="font-semibold text-primary" to={'/profile/' + community.owner.username}>@{community.owner.username}</Link></p> : null}
           <button type="button" className="mt-4 inline-flex items-center gap-1.5 text-xs text-muted hover:text-primary" aria-expanded={showMembers} onClick={() => setShowMembers(!showMembers)}>
             <Users size={14} /> {community.members.toLocaleString()} {community.members === 1 ? 'member' : 'members'}
           </button>
           {showMembers ? <Members key={community.members} spaceId={community.id} owner={community.owner} /> : null}
         </div>
       </section>
-      <PostFeed communityId={community.id} emptyMessage="No posts in this Space yet. Start the conversation." />
+      <PostFeed heading="Space discussions" communityId={community.id} emptyMessage="No posts in this Space yet. Start the conversation." />
       {edit ? <CreateCommunityModal space={community} onClose={() => setEdit(false)} /> : null}
     </div>
   )
